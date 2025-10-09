@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Tools - Merge & Split PDFs Online</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-file-pdf"></i>
+                    <h1>PDF Tools</h1>
+                </div>
+                <nav class="nav">
+                    <button class="nav-btn active" data-tool="merge">
+                        <i class="fas fa-object-group"></i>
+                        Merge PDF
+                    </button>
+                    <button class="nav-btn" data-tool="split">
+                        <i class="fas fa-cut"></i>
+                        Split PDF
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="container">
+            <!-- Merge Tool Section -->
+            <section id="merge-tool" class="tool-section active">
+                <div class="tool-header">
+                    <h2>Merge PDF Files</h2>
+                    <p>Combine multiple PDF files and images into a single PDF document</p>
+                </div>
+
+                <div class="upload-area" id="merge-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop files here or click to browse</h3>
+                        <p>Supports PDF, JPG, PNG, GIF, BMP files</p>
+                        <button class="browse-btn">Browse Files</button>
+                        <input type="file" id="merge-file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.bmp">
+                    </div>
+                </div>
+
+                <div class="files-container" id="merge-files-container" style="display: none;">
+                    <div class="files-header">
+                        <h3>Files to Merge</h3>
+                        <button class="clear-all-btn" id="merge-clear-all">Clear All</button>
+                    </div>
+                    <div class="files-list" id="merge-files-list"></div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="merge-btn" disabled>
+                            <i class="fas fa-object-group"></i>
+                            Merge Files
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="merge-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Processing files...</p>
+                </div>
+            </section>
+
+            <!-- Split Tool Section -->
+            <section id="split-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>Split PDF Files</h2>
+                    <p>Extract pages from PDF or add new pages to existing documents</p>
+                </div>
+
+                <div class="upload-area" id="split-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn">Browse Files</button>
+                        <input type="file" id="split-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="split-container" id="split-container" style="display: none;">
+                    <div class="split-header">
+                        <h3>Select Pages to Extract</h3>
+                        <div class="split-controls">
+                            <button class="btn-select-all" id="select-all-pages">Select All</button>
+                            <button class="btn-deselect-all" id="deselect-all-pages">Deselect All</button>
+                            <button class="btn-add-pages" id="add-new-pages">
+                                <i class="fas fa-plus"></i>
+                                Add Pages
+                            </button>
+                        </div>
+                    </div>
+                    <div class="pages-preview" id="pages-preview"></div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="split-btn" disabled>
+                            <i class="fas fa-cut"></i>
+                            Extract Selected Pages
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="split-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Processing pages...</p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modal for file preview -->
+    <div class="modal" id="preview-modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div class="modal-header">
+                <h3>File Preview</h3>
+            </div>
+            <div class="modal-body">
+                <canvas id="preview-canvas"></canvas>
+                <div class="preview-info">
+                    <p id="preview-filename"></p>
+                    <p id="preview-size"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification container -->
+    <div class="notification-container" id="notification-container"></div>
+
+    <script src="js/file-handler.js"></script>
+    <script src="js/pdf-operations.js"></script>
+    <script src="js/pdf-renderer.js"></script>
+    <script src="js/ui-components.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
