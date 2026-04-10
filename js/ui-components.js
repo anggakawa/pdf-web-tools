@@ -3,51 +3,113 @@ class UIComponents {
         this.fileHandler = fileHandler;
         this.pdfOperations = pdfOperations;
         this.pdfRenderer = new PDFRenderer();
-        this.currentTool = 'merge';
-        this.selectedPages = new Set();
+        this.currentTool = 'home';
         this.draggedElement = null;
         this.currentPreviewPage = 1;
         this.totalPreviewPages = 1;
+
+        this.organizeFile = null;
+        this.organizePageOps = [];
+        this.pdfToJpgFile = null;
+        this.watermarkFile = null;
+        this.pageNumbersFile = null;
     }
 
-    // Initialize UI components
     initialize() {
         this.setupNavigation();
         this.setupMergeTool();
-        this.setupSplitTool();
+        this.setupOrganizeTool();
+        this.setupPdfToJpgTool();
+        this.setupWatermarkTool();
+        this.setupPageNumbersTool();
         this.setupModal();
-        this.setupNotifications();
     }
 
-    // Setup navigation between tools
-    setupNavigation() {
-        const navButtons = document.querySelectorAll('.nav-btn');
-        const toolSections = document.querySelectorAll('.tool-section');
+    // Navigation
 
-        navButtons.forEach(button => {
-            button.addEventListener('click', () => {
-                const tool = button.dataset.tool;
-                this.switchTool(tool);
+    setupNavigation() {
+        document.getElementById('home-btn').addEventListener('click', () => {
+            this.switchTool('home');
+        });
+
+        document.querySelectorAll('.tool-card').forEach(card => {
+            card.addEventListener('click', () => {
+                this.switchTool(card.dataset.tool);
             });
         });
     }
 
-    // Switch between merge and split tools
     switchTool(tool) {
-        // Update navigation buttons
-        document.querySelectorAll('.nav-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.tool === tool);
-        });
-
-        // Update tool sections
-        document.querySelectorAll('.tool-section').forEach(section => {
-            section.classList.toggle('active', section.id === `${tool}-tool`);
-        });
-
         this.currentTool = tool;
+        const sectionId = tool === 'home' ? 'home-section' : `${tool}-tool`;
+        document.querySelectorAll('.tool-section').forEach(section => {
+            section.classList.toggle('active', section.id === sectionId);
+        });
     }
 
-    // Setup merge tool functionality
+    // Shared helpers
+
+    // Wire up a single-PDF upload area used by organize, pdf-to-jpg, watermark, page-numbers.
+    setupSinglePdfUploader(toolKey, onFile) {
+        const uploadArea = document.getElementById(`${toolKey}-upload-area`);
+        const fileInput = document.getElementById(`${toolKey}-file-input`);
+        const browseBtn = uploadArea.querySelector('.browse-btn');
+
+        this.fileHandler.setupDragAndDrop(uploadArea, (files) => {
+            if (files.length > 0) onFile(files[0]);
+        });
+
+        browseBtn.addEventListener('click', () => fileInput.click());
+        this.fileHandler.handleFileSelection(fileInput, (files) => {
+            if (files.length > 0) onFile(files[0]);
+        });
+    }
+
+    // Run a tool operation with shared progress/notification handling.
+    async runToolOperation(toolKey, config) {
+        const btn = document.getElementById(config.buttonId);
+        const progressContainer = document.getElementById(`${toolKey}-progress`);
+        const progressBar = progressContainer.querySelector('.progress-fill');
+        const progressText = progressContainer.querySelector('.progress-text');
+        const originalHTML = btn.innerHTML;
+
+        try {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner"></span> ${config.loadingText}`;
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+
+            await config.run((progress, text) => {
+                progressBar.style.width = `${progress * 100}%`;
+                if (text) progressText.textContent = text;
+            });
+
+            this.showNotification('success', config.successTitle, config.successMessage);
+        } catch (error) {
+            this.showNotification('error', config.errorTitle, error.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+            setTimeout(() => {
+                progressContainer.style.display = 'none';
+                progressBar.style.width = '0%';
+            }, 2000);
+        }
+    }
+
+    downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 100);
+    }
+
+    // Merge tool
+
     setupMergeTool() {
         const uploadArea = document.getElementById('merge-upload-area');
         const fileInput = document.getElementById('merge-file-input');
@@ -55,57 +117,19 @@ class UIComponents {
         const mergeBtn = document.getElementById('merge-btn');
         const clearAllBtn = document.getElementById('merge-clear-all');
 
-        // Setup drag and drop
         this.fileHandler.setupDragAndDrop(uploadArea, (files) => {
             this.handleMergeFiles(files);
         });
 
-        // Setup file selection
         browseBtn.addEventListener('click', () => fileInput.click());
         this.fileHandler.handleFileSelection(fileInput, (files) => {
             this.handleMergeFiles(files);
         });
 
-        // Setup merge button
         mergeBtn.addEventListener('click', () => this.handleMergeOperation());
-
-        // Setup clear all button
         clearAllBtn.addEventListener('click', () => this.clearMergeFiles());
     }
 
-    // Setup split tool functionality
-    setupSplitTool() {
-        const uploadArea = document.getElementById('split-upload-area');
-        const fileInput = document.getElementById('split-file-input');
-        const browseBtn = uploadArea.querySelector('.browse-btn');
-        const splitBtn = document.getElementById('split-btn');
-        const selectAllBtn = document.getElementById('select-all-pages');
-        const deselectAllBtn = document.getElementById('deselect-all-pages');
-        const addPagesBtn = document.getElementById('add-new-pages');
-
-        // Setup drag and drop
-        this.fileHandler.setupDragAndDrop(uploadArea, (files) => {
-            this.handleSplitFile(files[0]);
-        });
-
-        // Setup file selection
-        browseBtn.addEventListener('click', () => fileInput.click());
-        this.fileHandler.handleFileSelection(fileInput, (files) => {
-            if (files.length > 0) {
-                this.handleSplitFile(files[0]);
-            }
-        });
-
-        // Setup split button
-        splitBtn.addEventListener('click', () => this.handleSplitOperation());
-
-        // Setup page selection buttons
-        selectAllBtn.addEventListener('click', () => this.selectAllPages());
-        deselectAllBtn.addEventListener('click', () => this.deselectAllPages());
-        addPagesBtn.addEventListener('click', () => this.addBlankPages());
-    }
-
-    // Handle merge files
     async handleMergeFiles(files) {
         try {
             await this.fileHandler.addFilesToMerge(files);
@@ -116,7 +140,6 @@ class UIComponents {
         }
     }
 
-    // Update merge files list display
     updateMergeFilesList() {
         const filesList = document.getElementById('merge-files-list');
         const filesContainer = document.getElementById('merge-files-container');
@@ -132,17 +155,15 @@ class UIComponents {
         mergeBtn.disabled = false;
 
         filesList.innerHTML = '';
-        
-        this.fileHandler.mergeFiles.forEach((fileData, index) => {
-            const fileItem = this.createFileItem(fileData, index);
+        this.fileHandler.mergeFiles.forEach((fileData) => {
+            const fileItem = this.createFileItem(fileData);
             filesList.appendChild(fileItem);
         });
 
         this.setupDragAndDropForFiles();
     }
 
-    // Create file item element
-    createFileItem(fileData, index) {
+    createFileItem(fileData) {
         const div = document.createElement('div');
         div.className = 'file-item';
         div.dataset.fileId = fileData.id;
@@ -153,40 +174,36 @@ class UIComponents {
                 <i class="fas ${fileData.icon}"></i>
             </div>
             <div class="file-info">
-                <div class="file-name">${fileData.name}</div>
-                <div class="file-details">${fileData.formattedSize} • ${fileData.fileType.toUpperCase()}</div>
+                <div class="file-name"></div>
+                <div class="file-details"></div>
             </div>
             <div class="file-actions">
-                <button class="file-action-btn preview" title="Preview">
+                <button class="file-action-btn preview" title="Preview" type="button">
                     <i class="fas fa-eye"></i>
                 </button>
-                <button class="file-action-btn delete" title="Remove">
+                <button class="file-action-btn delete" title="Remove" type="button">
                     <i class="fas fa-trash"></i>
                 </button>
             </div>
         `;
 
-        // Add event listeners
+        div.querySelector('.file-name').textContent = fileData.name;
+        div.querySelector('.file-details').textContent =
+            `${fileData.formattedSize} • ${fileData.fileType.toUpperCase()}`;
+
         const previewBtn = div.querySelector('.preview');
         const deleteBtn = div.querySelector('.delete');
 
         previewBtn.addEventListener('click', () => this.previewFile(fileData));
         deleteBtn.addEventListener('click', () => this.removeFile(fileData.id));
 
-        // Setup drag events
-        div.addEventListener('dragstart', (e) => this.handleDragStart(e, index));
-        div.addEventListener('dragover', (e) => this.handleDragOver(e));
-        div.addEventListener('drop', (e) => this.handleDrop(e, index));
-        div.addEventListener('dragend', (e) => this.handleDragEnd(e));
-
         return div;
     }
 
-    // Setup drag and drop for file reordering
     setupDragAndDropForFiles() {
-        const fileItems = document.querySelectorAll('.file-item');
+        const fileItems = document.querySelectorAll('#merge-files-list .file-item');
         fileItems.forEach(item => {
-            item.addEventListener('dragstart', (e) => {
+            item.addEventListener('dragstart', () => {
                 this.draggedElement = item;
                 item.classList.add('dragging');
             });
@@ -213,14 +230,13 @@ class UIComponents {
         });
     }
 
-    // Get drag after element
     getDragAfterElement(container, y) {
         const draggableElements = [...container.querySelectorAll('.file-item:not(.dragging)')];
-        
+
         return draggableElements.reduce((closest, child) => {
             const box = child.getBoundingClientRect();
             const offset = y - box.top - box.height / 2;
-            
+
             if (offset < 0 && offset > closest.offset) {
                 return { offset: offset, element: child };
             } else {
@@ -229,58 +245,56 @@ class UIComponents {
         }, { offset: Number.NEGATIVE_INFINITY }).element;
     }
 
-    // Handle drag start
-    handleDragStart(e, index) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/html', e.target.innerHTML);
-        this.draggedIndex = index;
-    }
-
-    // Handle drag over
-    handleDragOver(e) {
-        if (e.preventDefault) {
-            e.preventDefault();
-        }
-        e.dataTransfer.dropEffect = 'move';
-        return false;
-    }
-
-    // Handle drop
-    handleDrop(e, dropIndex) {
-        if (e.stopPropagation) {
-            e.stopPropagation();
-        }
-        
-        if (this.draggedIndex !== dropIndex) {
-            this.fileHandler.reorderMergeFiles(this.draggedIndex, dropIndex);
-            this.updateMergeFilesList();
-        }
-        
-        return false;
-    }
-
-    // Handle drag end
-    handleDragEnd(e) {
-        e.target.classList.remove('dragging');
-    }
-
-    // Update file order after drag and drop
     updateFileOrder() {
-        const fileItems = document.querySelectorAll('.file-item');
+        const fileItems = document.querySelectorAll('#merge-files-list .file-item');
         const newOrder = [];
-        
+
         fileItems.forEach(item => {
-            const fileId = parseFloat(item.dataset.fileId);
+            const fileId = item.dataset.fileId;
             const fileData = this.fileHandler.mergeFiles.find(f => f.id === fileId);
             if (fileData) {
                 newOrder.push(fileData);
             }
         });
-        
+
         this.fileHandler.mergeFiles = newOrder;
     }
 
-    // Preview file
+    removeFile(fileId) {
+        this.fileHandler.removeFileFromMerge(fileId);
+        this.updateMergeFilesList();
+        this.showNotification('info', 'File Removed', 'File removed from merge list');
+    }
+
+    clearMergeFiles() {
+        this.fileHandler.clearMergeFiles();
+        this.updateMergeFilesList();
+        this.showNotification('info', 'Cleared', 'All files removed from merge list');
+    }
+
+    async handleMergeOperation() {
+        if (!this.fileHandler.canMergeFiles()) {
+            this.showNotification('error', 'No Files', 'Please add files to merge');
+            return;
+        }
+
+        await this.runToolOperation('merge', {
+            buttonId: 'merge-btn',
+            loadingText: 'Merging...',
+            successTitle: 'Merge Complete',
+            successMessage: 'Files merged successfully',
+            errorTitle: 'Merge Failed',
+            run: async (onProgress) => {
+                const files = this.fileHandler.getMergeFilesData();
+                const bytes = await this.pdfOperations.mergeFiles(files, onProgress);
+                const filename = this.pdfOperations.generateFilename('merged', 'files');
+                this.pdfOperations.downloadPDFBytes(bytes, filename);
+            },
+        });
+    }
+
+    // Preview modal (used by merge tool file list)
+
     async previewFile(fileData) {
         const modal = document.getElementById('preview-modal');
         const canvas = document.getElementById('preview-canvas');
@@ -306,19 +320,15 @@ class UIComponents {
                 img.src = dataUrl;
             } else if (fileData.fileType === 'pdf') {
                 modalHeader.textContent = 'PDF Preview';
-                
-                // Initialize PDF renderer if not already done
+
                 await this.pdfRenderer.initialize();
-                
-                // Get page count
+
                 const pageCount = await this.pdfRenderer.getPageCount(fileData.file);
                 this.currentPreviewPage = 1;
                 this.totalPreviewPages = pageCount;
-                
-                // Add page navigation if multiple pages
-                this.addPageNavigation(modalBody, fileData);
-                
-                // Render first page
+
+                this.addPageNavigation(modalBody, fileData, canvas);
+
                 await this.renderPDFPage(fileData.file, 1, canvas);
             }
 
@@ -328,9 +338,7 @@ class UIComponents {
         }
     }
 
-    // Add page navigation to modal
-    addPageNavigation(modalBody, fileData) {
-        // Remove existing navigation if any
+    addPageNavigation(modalBody, fileData, canvas) {
         const existingNav = modalBody.querySelector('.page-navigation');
         if (existingNav) {
             existingNav.remove();
@@ -353,6 +361,7 @@ class UIComponents {
         const prevBtn = document.createElement('button');
         prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i> Previous';
         prevBtn.className = 'btn';
+        prevBtn.type = 'button';
         prevBtn.style.cssText = `
             padding: 0.5rem 1rem;
             border: 1px solid #e5e7eb;
@@ -374,6 +383,7 @@ class UIComponents {
         const nextBtn = document.createElement('button');
         nextBtn.innerHTML = 'Next <i class="fas fa-chevron-right"></i>';
         nextBtn.className = 'btn';
+        nextBtn.type = 'button';
         nextBtn.style.cssText = `
             padding: 0.5rem 1rem;
             border: 1px solid #e5e7eb;
@@ -384,7 +394,6 @@ class UIComponents {
         `;
         nextBtn.disabled = this.currentPreviewPage === this.totalPreviewPages;
 
-        // Add event listeners
         prevBtn.addEventListener('click', async () => {
             if (this.currentPreviewPage > 1) {
                 this.currentPreviewPage--;
@@ -405,12 +414,10 @@ class UIComponents {
         modalBody.appendChild(navigation);
     }
 
-    // Update page preview
     async updatePagePreview(file, canvas, prevBtn, nextBtn, pageInfo) {
         try {
             await this.renderPDFPage(file, this.currentPreviewPage, canvas);
-            
-            // Update navigation state
+
             prevBtn.disabled = this.currentPreviewPage === 1;
             nextBtn.disabled = this.currentPreviewPage === this.totalPreviewPages;
             pageInfo.textContent = `Page ${this.currentPreviewPage} of ${this.totalPreviewPages}`;
@@ -419,14 +426,12 @@ class UIComponents {
         }
     }
 
-    // Render PDF page to canvas
     async renderPDFPage(file, pageNumber, canvas) {
         try {
             await this.pdfRenderer.renderPageToCanvas(file, pageNumber, canvas, 1.5);
         } catch (error) {
             console.error('Error rendering PDF page:', error);
-            
-            // Fallback to placeholder
+
             canvas.width = 400;
             canvas.height = 300;
             const ctx = canvas.getContext('2d');
@@ -439,236 +444,465 @@ class UIComponents {
         }
     }
 
-    // Remove file from merge list
-    removeFile(fileId) {
-        this.fileHandler.removeFileFromMerge(fileId);
-        this.updateMergeFilesList();
-        this.showNotification('info', 'File Removed', 'File removed from merge list');
+    // Organize tool
+
+    setupOrganizeTool() {
+        this.setupSinglePdfUploader('organize', (file) => this.handleOrganizeFile(file));
+
+        document.getElementById('organize-apply').addEventListener('click', () => {
+            this.handleOrganizeApply();
+        });
+        document.getElementById('organize-reset').addEventListener('click', () => {
+            this.resetOrganize();
+        });
     }
 
-    // Clear all merge files
-    clearMergeFiles() {
-        this.fileHandler.clearMergeFiles();
-        this.updateMergeFilesList();
-        this.showNotification('info', 'Cleared', 'All files removed from merge list');
-    }
-
-    // Handle merge operation
-    async handleMergeOperation() {
-        if (!this.fileHandler.canMergeFiles()) {
-            this.showNotification('error', 'No Files', 'Please add files to merge');
-            return;
-        }
-
-        const mergeBtn = document.getElementById('merge-btn');
-        const progressContainer = document.getElementById('merge-progress');
-        const progressBar = progressContainer.querySelector('.progress-fill');
-        const progressText = progressContainer.querySelector('.progress-text');
-
+    async handleOrganizeFile(file) {
         try {
-            mergeBtn.disabled = true;
-            mergeBtn.innerHTML = '<span class="spinner"></span> Merging...';
-            progressContainer.style.display = 'block';
+            this.organizeFile = this.fileHandler.validatePdfFile(file);
 
-            const files = this.fileHandler.getMergeFilesData();
-            const mergedPdfBytes = await this.pdfOperations.mergeFiles(files, (progress, text) => {
-                progressBar.style.width = `${progress * 100}%`;
-                progressText.textContent = text;
-            });
-
-            // Generate filename and download
-            const filename = this.pdfOperations.generateFilename('merged', 'pdf');
-            this.pdfOperations.downloadPDFBytes(mergedPdfBytes, filename);
-
-            this.showNotification('success', 'Merge Complete', `Files merged successfully as ${filename}`);
-        } catch (error) {
-            this.showNotification('error', 'Merge Failed', error.message);
-        } finally {
-            mergeBtn.disabled = false;
-            mergeBtn.innerHTML = '<i class="fas fa-object-group"></i> Merge Files';
-            setTimeout(() => {
-                progressContainer.style.display = 'none';
-                progressBar.style.width = '0%';
-            }, 2000);
-        }
-    }
-
-    // Handle split file
-    async handleSplitFile(file) {
-        try {
-            await this.fileHandler.addFileForSplit(file);
-            await this.displayPDFPages(file);
-            this.showNotification('success', 'File Loaded', `${file.name} loaded successfully`);
-        } catch (error) {
-            this.showNotification('error', 'Error', error.message);
-        }
-    }
-
-    // Display PDF pages for selection
-    async displayPDFPages(file) {
-        const splitContainer = document.getElementById('split-container');
-        const pagesPreview = document.getElementById('pages-preview');
-        const splitBtn = document.getElementById('split-btn');
-
-        try {
-            // Initialize PDF renderer if not already done
             await this.pdfRenderer.initialize();
-            
-            // Get page count
             const pageCount = await this.pdfRenderer.getPageCount(file);
-            
-            // Create thumbnails using PDF renderer
-            const thumbnails = await this.pdfRenderer.createAllThumbnails(file, 150, 200);
 
-            splitContainer.style.display = 'block';
-            pagesPreview.innerHTML = '';
-
-            for (let i = 0; i < thumbnails.length; i++) {
-                const pageItem = await this.createPageItem(i + 1, thumbnails[i]);
-                pagesPreview.appendChild(pageItem);
+            this.organizePageOps = [];
+            for (let i = 0; i < pageCount; i++) {
+                this.organizePageOps.push({
+                    id: crypto.randomUUID(),
+                    originalIndex: i,
+                    rotation: 0,
+                    deleted: false,
+                });
             }
 
-            splitBtn.disabled = true;
+            document.getElementById('organize-filename').textContent = file.name;
+            document.getElementById('organize-container').style.display = 'block';
+            document.getElementById('organize-upload-area').style.display = 'none';
+
+            await this.renderOrganizePages();
+            this.updateOrganizeApplyButton();
+            this.showNotification('success', 'File Loaded', `${file.name} loaded with ${pageCount} pages`);
         } catch (error) {
-            console.error('Error displaying PDF pages:', error);
             this.showNotification('error', 'Error', error.message);
         }
     }
 
-    // Create page item element
-    async createPageItem(pageNumber, thumbnail) {
+    async renderOrganizePages() {
+        const container = document.getElementById('organize-pages');
+        container.innerHTML = '';
+
+        for (const op of this.organizePageOps) {
+            const item = await this.createOrganizePageItem(op);
+            container.appendChild(item);
+        }
+
+        this.setupOrganizeDragAndDrop();
+    }
+
+    async createOrganizePageItem(op) {
         const div = document.createElement('div');
-        div.className = 'page-item';
-        div.dataset.pageNumber = pageNumber;
+        div.className = 'organize-page-item';
+        if (op.deleted) div.classList.add('deleted');
+        div.dataset.opId = op.id;
+        div.draggable = !op.deleted;
 
         div.innerHTML = `
             <div class="page-thumbnail">
-                <canvas width="${thumbnail.width}" height="${thumbnail.height}"></canvas>
+                <canvas></canvas>
             </div>
-            <div class="page-checkbox">
-                <input type="checkbox" id="page-${pageNumber}" value="${pageNumber}">
-                <label for="page-${pageNumber}">Page ${pageNumber}</label>
-            </div>
+            <div class="organize-page-actions"></div>
+            <div class="organize-page-label"></div>
         `;
 
-        // Get the canvas element and render the thumbnail
+        div.querySelector('.organize-page-label').textContent =
+            op.deleted ? 'Removed' : `Page ${op.originalIndex + 1}`;
+
+        const sourceCanvas = await this.pdfRenderer.renderPage(
+            this.organizeFile.file,
+            op.originalIndex + 1,
+            0.4,
+            op.rotation
+        );
         const canvas = div.querySelector('canvas');
-        const ctx = canvas.getContext('2d');
-        
-        // Draw the thumbnail to the canvas
-        ctx.drawImage(thumbnail.canvas, 0, 0);
+        canvas.width = sourceCanvas.width;
+        canvas.height = sourceCanvas.height;
+        canvas.getContext('2d').drawImage(sourceCanvas, 0, 0);
 
-        const checkbox = div.querySelector('input[type="checkbox"]');
-        checkbox.addEventListener('change', () => this.handlePageSelection(pageNumber, checkbox.checked));
-
-        // Add click event to toggle selection
-        div.addEventListener('click', (e) => {
-            if (e.target.type !== 'checkbox') {
-                checkbox.checked = !checkbox.checked;
-                this.handlePageSelection(pageNumber, checkbox.checked);
-            }
-        });
+        const actions = div.querySelector('.organize-page-actions');
+        if (op.deleted) {
+            actions.appendChild(this.createPageActionBtn('restore', 'Restore page', 'fa-undo', (e) => {
+                e.stopPropagation();
+                this.restoreOrganizePage(op.id);
+            }));
+        } else {
+            actions.appendChild(this.createPageActionBtn('rotate', 'Rotate 90°', 'fa-redo', (e) => {
+                e.stopPropagation();
+                this.rotateOrganizePage(op.id);
+            }));
+            actions.appendChild(this.createPageActionBtn('delete', 'Remove page', 'fa-trash', (e) => {
+                e.stopPropagation();
+                this.deleteOrganizePage(op.id);
+            }));
+        }
 
         return div;
     }
 
-    // Handle page selection
-    handlePageSelection(pageNumber, isSelected) {
-        const pageItem = document.querySelector(`[data-page-number="${pageNumber}"]`);
-        const splitBtn = document.getElementById('split-btn');
-
-        if (isSelected) {
-            this.selectedPages.add(pageNumber);
-            pageItem.classList.add('selected');
-        } else {
-            this.selectedPages.delete(pageNumber);
-            pageItem.classList.remove('selected');
-        }
-
-        splitBtn.disabled = this.selectedPages.size === 0;
+    createPageActionBtn(variant, title, iconClass, onClick) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `page-action-btn ${variant}`;
+        btn.title = title;
+        btn.innerHTML = `<i class="fas ${iconClass}"></i>`;
+        btn.addEventListener('click', onClick);
+        return btn;
     }
 
-    // Select all pages
-    selectAllPages() {
-        const checkboxes = document.querySelectorAll('.page-item input[type="checkbox"]');
-        checkboxes.forEach(checkbox => {
-            checkbox.checked = true;
-            const pageNumber = parseInt(checkbox.value);
-            this.handlePageSelection(pageNumber, true);
+    setupOrganizeDragAndDrop() {
+        const items = document.querySelectorAll('#organize-pages .organize-page-item');
+        items.forEach(item => {
+            item.addEventListener('dragstart', () => {
+                this.draggedElement = item;
+                item.classList.add('dragging');
+            });
+
+            item.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                const container = document.getElementById('organize-pages');
+                const afterElement = this.getDragAfterOrganizeElement(container, e.clientX, e.clientY);
+                if (afterElement == null) {
+                    container.appendChild(this.draggedElement);
+                } else {
+                    container.insertBefore(this.draggedElement, afterElement);
+                }
+            });
+
+            item.addEventListener('drop', (e) => {
+                e.preventDefault();
+                this.updateOrganizePageOrder();
+            });
+
+            item.addEventListener('dragend', () => {
+                item.classList.remove('dragging');
+                this.draggedElement = null;
+            });
         });
     }
 
-    // Deselect all pages
-    deselectAllPages() {
-        const checkboxes = document.querySelectorAll('.page-item input[type="checkbox"]');
-        checkboxes.forEach(checkbox => {
-            checkbox.checked = false;
-            const pageNumber = parseInt(checkbox.value);
-            this.handlePageSelection(pageNumber, false);
-        });
-    }
+    getDragAfterOrganizeElement(container, x, y) {
+        const items = [...container.querySelectorAll('.organize-page-item:not(.dragging)')];
+        if (items.length === 0) return null;
 
-    // Add blank pages
-    async addBlankPages() {
-        const pageCount = prompt('How many blank pages would you like to add?', '1');
-        if (pageCount && !isNaN(pageCount) && parseInt(pageCount) > 0) {
-            try {
-                const fileData = this.fileHandler.getSplitFileData();
-                const modifiedBytes = await this.pdfOperations.addBlankPages(fileData.file, parseInt(pageCount));
-                
-                const filename = this.pdfOperations.generateFilename(fileData.name.replace('.pdf', ''), 'with_blank_pages');
-                this.pdfOperations.downloadPDFBytes(modifiedBytes, filename);
-                
-                this.showNotification('success', 'Pages Added', `${pageCount} blank page(s) added successfully`);
-            } catch (error) {
-                this.showNotification('error', 'Error', error.message);
+        let closest = null;
+        let closestDist = Infinity;
+        for (const item of items) {
+            const box = item.getBoundingClientRect();
+            const cx = box.left + box.width / 2;
+            const cy = box.top + box.height / 2;
+            const dist = Math.hypot(x - cx, y - cy);
+            if (dist < closestDist) {
+                closestDist = dist;
+                closest = item;
             }
         }
+        if (!closest) return null;
+
+        const box = closest.getBoundingClientRect();
+        const cx = box.left + box.width / 2;
+        return x < cx ? closest : closest.nextElementSibling;
     }
 
-    // Handle split operation
-    async handleSplitOperation() {
-        if (this.selectedPages.size === 0) {
-            this.showNotification('error', 'No Pages Selected', 'Please select pages to extract');
+    updateOrganizePageOrder() {
+        const items = document.querySelectorAll('#organize-pages .organize-page-item');
+        const newOrder = [];
+        items.forEach(item => {
+            const op = this.organizePageOps.find(o => o.id === item.dataset.opId);
+            if (op) newOrder.push(op);
+        });
+        this.organizePageOps = newOrder;
+    }
+
+    async rotateOrganizePage(opId) {
+        const op = this.organizePageOps.find(o => o.id === opId);
+        if (!op) return;
+        op.rotation = (op.rotation + 90) % 360;
+
+        const item = document.querySelector(`#organize-pages [data-op-id="${opId}"]`);
+        if (!item) return;
+        const sourceCanvas = await this.pdfRenderer.renderPage(
+            this.organizeFile.file,
+            op.originalIndex + 1,
+            0.4,
+            op.rotation
+        );
+        const canvas = item.querySelector('canvas');
+        canvas.width = sourceCanvas.width;
+        canvas.height = sourceCanvas.height;
+        canvas.getContext('2d').drawImage(sourceCanvas, 0, 0);
+    }
+
+    async deleteOrganizePage(opId) {
+        const op = this.organizePageOps.find(o => o.id === opId);
+        if (!op) return;
+        op.deleted = true;
+        await this.renderOrganizePages();
+        this.updateOrganizeApplyButton();
+    }
+
+    async restoreOrganizePage(opId) {
+        const op = this.organizePageOps.find(o => o.id === opId);
+        if (!op) return;
+        op.deleted = false;
+        await this.renderOrganizePages();
+        this.updateOrganizeApplyButton();
+    }
+
+    async resetOrganize() {
+        if (!this.organizeFile) return;
+        this.organizePageOps.forEach(op => {
+            op.rotation = 0;
+            op.deleted = false;
+        });
+        this.organizePageOps.sort((a, b) => a.originalIndex - b.originalIndex);
+        await this.renderOrganizePages();
+        this.updateOrganizeApplyButton();
+        this.showNotification('info', 'Reset', 'All changes have been reset');
+    }
+
+    updateOrganizeApplyButton() {
+        const btn = document.getElementById('organize-apply');
+        const hasKept = this.organizePageOps.some(op => !op.deleted);
+        btn.disabled = !hasKept;
+    }
+
+    async handleOrganizeApply() {
+        if (!this.organizeFile) return;
+
+        await this.runToolOperation('organize', {
+            buttonId: 'organize-apply',
+            loadingText: 'Processing...',
+            successTitle: 'Done',
+            successMessage: 'PDF organized successfully',
+            errorTitle: 'Failed',
+            run: async (onProgress) => {
+                const bytes = await this.pdfOperations.applyPageOps(
+                    this.organizeFile.file,
+                    this.organizePageOps,
+                    onProgress
+                );
+                const baseName = this.organizeFile.name.replace(/\.pdf$/i, '');
+                const filename = this.pdfOperations.generateFilename(baseName, 'organized');
+                this.pdfOperations.downloadPDFBytes(bytes, filename);
+            },
+        });
+    }
+
+    // PDF to JPG tool
+
+    setupPdfToJpgTool() {
+        this.setupSinglePdfUploader('pdf-to-jpg', (file) => this.handlePdfToJpgFile(file));
+
+        document.getElementById('pdf-to-jpg-convert').addEventListener('click', () => {
+            this.handlePdfToJpgConvert();
+        });
+    }
+
+    async handlePdfToJpgFile(file) {
+        try {
+            this.pdfToJpgFile = this.fileHandler.validatePdfFile(file);
+
+            await this.pdfRenderer.initialize();
+            const pdfDoc = await this.pdfRenderer.loadPDF(file);
+            const numPages = pdfDoc.numPages;
+
+            document.getElementById('pdf-to-jpg-filename').textContent = file.name;
+            document.getElementById('pdf-to-jpg-container').style.display = 'block';
+            document.getElementById('pdf-to-jpg-upload-area').style.display = 'none';
+
+            const container = document.getElementById('pdf-to-jpg-pages');
+            container.innerHTML = '';
+            for (let i = 1; i <= numPages; i++) {
+                const item = document.createElement('div');
+                item.className = 'page-item';
+                item.innerHTML = `
+                    <div class="page-thumbnail">
+                        <canvas></canvas>
+                    </div>
+                    <div class="organize-page-label"></div>
+                `;
+                item.querySelector('.organize-page-label').textContent = `Page ${i}`;
+
+                const sourceCanvas = await this.pdfRenderer.renderPage(file, i, 0.4);
+                const canvas = item.querySelector('canvas');
+                canvas.width = sourceCanvas.width;
+                canvas.height = sourceCanvas.height;
+                canvas.getContext('2d').drawImage(sourceCanvas, 0, 0);
+
+                container.appendChild(item);
+            }
+
+            this.showNotification('success', 'File Loaded', `${numPages} page(s) ready to convert`);
+        } catch (error) {
+            this.showNotification('error', 'Error', error.message);
+        }
+    }
+
+    async handlePdfToJpgConvert() {
+        if (!this.pdfToJpgFile) {
+            this.showNotification('error', 'No File', 'Please upload a PDF first');
             return;
         }
 
-        const splitBtn = document.getElementById('split-btn');
-        const progressContainer = document.getElementById('split-progress');
-        const progressBar = progressContainer.querySelector('.progress-fill');
-        const progressText = progressContainer.querySelector('.progress-text');
+        await this.runToolOperation('pdf-to-jpg', {
+            buttonId: 'pdf-to-jpg-convert',
+            loadingText: 'Converting...',
+            successTitle: 'Converted',
+            successMessage: 'Your images are downloading',
+            errorTitle: 'Conversion Failed',
+            run: async (onProgress) => {
+                const file = this.pdfToJpgFile.file;
+                const baseName = this.pdfToJpgFile.name.replace(/\.pdf$/i, '');
+                const pdfDoc = await this.pdfRenderer.loadPDF(file);
+                const numPages = pdfDoc.numPages;
+                const scale = 2.0;
+                const jpegQuality = 0.92;
 
+                if (numPages === 1) {
+                    onProgress(0.5, 'Rendering page...');
+                    const canvas = await this.pdfRenderer.renderPage(file, 1, scale);
+                    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
+                    onProgress(1, 'Downloading...');
+                    this.downloadBlob(blob, `${baseName}.jpg`);
+                    return;
+                }
+
+                const zip = new JSZip();
+                const pad = String(numPages).length;
+                for (let i = 1; i <= numPages; i++) {
+                    onProgress((i - 1) / numPages, `Rendering page ${i}/${numPages}...`);
+                    const canvas = await this.pdfRenderer.renderPage(file, i, scale);
+                    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
+                    zip.file(`${baseName}-page-${String(i).padStart(pad, '0')}.jpg`, blob);
+                }
+                onProgress(0.95, 'Creating ZIP archive...');
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                this.downloadBlob(zipBlob, `${baseName}-pages.zip`);
+            },
+        });
+    }
+
+    // Watermark tool
+
+    setupWatermarkTool() {
+        this.setupSinglePdfUploader('watermark', (file) => this.handleWatermarkFile(file));
+
+        document.getElementById('watermark-apply').addEventListener('click', () => {
+            this.handleWatermarkApply();
+        });
+    }
+
+    handleWatermarkFile(file) {
         try {
-            splitBtn.disabled = true;
-            splitBtn.innerHTML = '<span class="spinner"></span> Splitting...';
-            progressContainer.style.display = 'block';
+            this.watermarkFile = this.fileHandler.validatePdfFile(file);
 
-            const fileData = this.fileHandler.getSplitFileData();
-            const selectedPagesArray = Array.from(this.selectedPages).sort((a, b) => a - b);
-            
-            const splitPdfBytes = await this.pdfOperations.splitPDF(fileData.file, selectedPagesArray, (progress, text) => {
-                progressBar.style.width = `${progress * 100}%`;
-                progressText.textContent = text;
-            });
+            document.getElementById('watermark-filename').textContent = file.name;
+            document.getElementById('watermark-container').style.display = 'block';
+            document.getElementById('watermark-upload-area').style.display = 'none';
 
-            // Generate filename and download
-            const filename = this.pdfOperations.generateFilename(fileData.name.replace('.pdf', ''), 'split');
-            this.pdfOperations.downloadPDFBytes(splitPdfBytes, filename);
-
-            this.showNotification('success', 'Split Complete', `Pages ${selectedPagesArray.join(', ')} extracted successfully`);
+            this.showNotification('success', 'File Loaded', `${file.name} ready for watermarking`);
         } catch (error) {
-            this.showNotification('error', 'Split Failed', error.message);
-        } finally {
-            splitBtn.disabled = false;
-            splitBtn.innerHTML = '<i class="fas fa-cut"></i> Extract Selected Pages';
-            setTimeout(() => {
-                progressContainer.style.display = 'none';
-                progressBar.style.width = '0%';
-            }, 2000);
+            this.showNotification('error', 'Error', error.message);
         }
     }
 
-    // Setup modal
+    async handleWatermarkApply() {
+        if (!this.watermarkFile) {
+            this.showNotification('error', 'No File', 'Please upload a PDF first');
+            return;
+        }
+
+        const text = document.getElementById('watermark-text').value.trim();
+        const position = document.getElementById('watermark-position').value;
+        const opacity = parseFloat(document.getElementById('watermark-opacity').value);
+
+        if (!text) {
+            this.showNotification('error', 'Missing Text', 'Enter watermark text');
+            return;
+        }
+
+        await this.runToolOperation('watermark', {
+            buttonId: 'watermark-apply',
+            loadingText: 'Applying...',
+            successTitle: 'Watermark Applied',
+            successMessage: 'PDF downloaded successfully',
+            errorTitle: 'Failed',
+            run: async (onProgress) => {
+                const bytes = await this.pdfOperations.addTextWatermark(
+                    this.watermarkFile.file,
+                    { text, position, opacity },
+                    onProgress
+                );
+                const baseName = this.watermarkFile.name.replace(/\.pdf$/i, '');
+                const filename = this.pdfOperations.generateFilename(baseName, 'watermarked');
+                this.pdfOperations.downloadPDFBytes(bytes, filename);
+            },
+        });
+    }
+
+    // Page numbers tool
+
+    setupPageNumbersTool() {
+        this.setupSinglePdfUploader('page-numbers', (file) => this.handlePageNumbersFile(file));
+
+        document.getElementById('page-numbers-apply').addEventListener('click', () => {
+            this.handlePageNumbersApply();
+        });
+    }
+
+    handlePageNumbersFile(file) {
+        try {
+            this.pageNumbersFile = this.fileHandler.validatePdfFile(file);
+
+            document.getElementById('page-numbers-filename').textContent = file.name;
+            document.getElementById('page-numbers-container').style.display = 'block';
+            document.getElementById('page-numbers-upload-area').style.display = 'none';
+
+            this.showNotification('success', 'File Loaded', `${file.name} ready for numbering`);
+        } catch (error) {
+            this.showNotification('error', 'Error', error.message);
+        }
+    }
+
+    async handlePageNumbersApply() {
+        if (!this.pageNumbersFile) {
+            this.showNotification('error', 'No File', 'Please upload a PDF first');
+            return;
+        }
+
+        const position = document.getElementById('page-numbers-position').value;
+        const format = document.getElementById('page-numbers-format').value;
+        const startNumber = parseInt(document.getElementById('page-numbers-start').value, 10) || 1;
+
+        await this.runToolOperation('page-numbers', {
+            buttonId: 'page-numbers-apply',
+            loadingText: 'Numbering...',
+            successTitle: 'Page Numbers Added',
+            successMessage: 'PDF downloaded successfully',
+            errorTitle: 'Failed',
+            run: async (onProgress) => {
+                const bytes = await this.pdfOperations.addPageNumbers(
+                    this.pageNumbersFile.file,
+                    { position, format, startNumber },
+                    onProgress
+                );
+                const baseName = this.pageNumbersFile.name.replace(/\.pdf$/i, '');
+                const filename = this.pdfOperations.generateFilename(baseName, 'numbered');
+                this.pdfOperations.downloadPDFBytes(bytes, filename);
+            },
+        });
+    }
+
+    // Modal and notifications
+
     setupModal() {
         const modal = document.getElementById('preview-modal');
         const closeBtn = modal.querySelector('.close');
@@ -684,12 +918,6 @@ class UIComponents {
         });
     }
 
-    // Setup notifications
-    setupNotifications() {
-        // Notification container is already in the HTML
-    }
-
-    // Show notification
     showNotification(type, title, message) {
         const container = document.getElementById('notification-container');
         const notification = document.createElement('div');
@@ -704,14 +932,15 @@ class UIComponents {
         notification.innerHTML = `
             <i class="fas ${icons[type]}"></i>
             <div class="notification-content">
-                <div class="notification-title">${title}</div>
-                <div class="notification-message">${message}</div>
+                <div class="notification-title"></div>
+                <div class="notification-message"></div>
             </div>
         `;
+        notification.querySelector('.notification-title').textContent = title;
+        notification.querySelector('.notification-message').textContent = message;
 
         container.appendChild(notification);
 
-        // Auto remove after 5 seconds
         setTimeout(() => {
             notification.style.animation = 'notificationSlideIn 0.3s ease reverse';
             setTimeout(() => {
@@ -720,28 +949,6 @@ class UIComponents {
                 }
             }, 300);
         }, 5000);
-    }
-
-    // Update progress bar
-    updateProgress(containerId, progress, text) {
-        const container = document.getElementById(containerId);
-        const progressBar = container.querySelector('.progress-fill');
-        const progressText = container.querySelector('.progress-text');
-
-        progressBar.style.width = `${progress * 100}%`;
-        progressText.textContent = text;
-    }
-
-    // Show/hide loading state
-    setLoading(buttonId, loading, originalText = '') {
-        const button = document.getElementById(buttonId);
-        if (loading) {
-            button.disabled = true;
-            button.innerHTML = '<span class="spinner"></span> Processing...';
-        } else {
-            button.disabled = false;
-            button.innerHTML = originalText;
-        }
     }
 }
 

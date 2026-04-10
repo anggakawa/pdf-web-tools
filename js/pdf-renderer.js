@@ -83,46 +83,38 @@ class PDFRenderer {
     }
 
     // Render PDF page to canvas
-    async renderPage(file, pageNumber, scale = 1.0) {
+    async renderPage(file, pageNumber, scale = 1.0, rotation = 0) {
         if (!this.initialized) {
             await this.initialize();
         }
 
         try {
             const fileKey = this.getFileKey(file);
-            const pageKey = `${fileKey}_${pageNumber}_${scale}`;
-            
-            // Check if already rendered
+            const pageKey = `${fileKey}_${pageNumber}_${scale}_${rotation}`;
+
             if (this.renderedPages.has(pageKey)) {
                 return this.renderedPages.get(pageKey);
             }
 
-            // Load PDF document
             const pdfDoc = await this.loadPDF(file);
-            
-            // Get page
             const page = await pdfDoc.getPage(pageNumber);
-            
-            // Create canvas
-            const viewport = page.getViewport({ scale });
+
+            const viewport = page.getViewport({ scale, rotation });
             const canvas = document.createElement('canvas');
             const context = canvas.getContext('2d');
-            
-            // Set canvas dimensions
+
             canvas.width = viewport.width;
             canvas.height = viewport.height;
-            
-            // Render page
+
             const renderContext = {
                 canvasContext: context,
                 viewport: viewport
             };
-            
+
             await page.render(renderContext).promise;
-            
-            // Cache the rendered page
+
             this.renderedPages.set(pageKey, canvas);
-            
+
             return canvas;
         } catch (error) {
             console.error('Error rendering page:', error);

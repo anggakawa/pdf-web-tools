@@ -6,7 +6,6 @@ class FileHandler {
         };
         this.maxFileSize = 50 * 1024 * 1024; // 50MB
         this.mergeFiles = [];
-        this.splitFile = null;
     }
 
     // Validate file format and size
@@ -114,7 +113,7 @@ class FileHandler {
                 this.validateFile(file, allowedTypes);
                 
                 const fileData = {
-                    id: Date.now() + Math.random(),
+                    id: crypto.randomUUID(),
                     file: file,
                     name: file.name,
                     size: file.size,
@@ -134,25 +133,18 @@ class FileHandler {
         return this.mergeFiles;
     }
 
-    // Add file for splitting
-    async addFileForSplit(file) {
-        try {
-            this.validateFile(file, this.supportedFormats.pdf);
-            
-            this.splitFile = {
-                id: Date.now() + Math.random(),
-                file: file,
-                name: file.name,
-                size: file.size,
-                type: file.type,
-                formattedSize: this.formatFileSize(file.size)
-            };
-
-            return this.splitFile;
-        } catch (error) {
-            console.error('Error adding split file:', error);
-            throw error;
-        }
+    // Validate a single PDF file and return its metadata
+    // Used by Organize, PDF to JPG, Watermark, and Page Numbers tools.
+    validatePdfFile(file) {
+        this.validateFile(file, this.supportedFormats.pdf);
+        return {
+            id: crypto.randomUUID(),
+            file: file,
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            formattedSize: this.formatFileSize(file.size)
+        };
     }
 
     // Remove file from merge list
@@ -167,12 +159,6 @@ class FileHandler {
         return this.mergeFiles;
     }
 
-    // Clear split file
-    clearSplitFile() {
-        this.splitFile = null;
-        return this.splitFile;
-    }
-
     // Get file preview for images
     async getImagePreview(file) {
         if (this.getFileType(file) !== 'image') {
@@ -184,41 +170,6 @@ class FileHandler {
             return dataUrl;
         } catch (error) {
             console.error('Error creating image preview:', error);
-            throw error;
-        }
-    }
-
-    // Create PDF preview thumbnail
-    async createPDFThumbnail(pdfBytes, pageNumber = 1) {
-        try {
-            // Load PDF document
-            const pdfDoc = await PDFLib.PDFDocument.load(pdfBytes);
-            const pages = pdfDoc.getPages();
-            
-            if (pageNumber > pages.length) {
-                throw new Error(`Page ${pageNumber} does not exist in PDF`);
-            }
-
-            // Convert page to image
-            const page = pages[pageNumber - 1];
-            const { width, height } = page.getSize();
-            
-            // Create a thumbnail scale (reduce size for preview)
-            const scale = Math.min(200 / width, 200 / height);
-            const thumbnailWidth = width * scale;
-            const thumbnailHeight = height * scale;
-
-            // Render page to canvas
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-            canvas.width = thumbnailWidth;
-            canvas.height = thumbnailHeight;
-
-            // Convert PDF page to image (this is a simplified approach)
-            // In a real implementation, you might use pdf.js or similar
-            return canvas.toDataURL('image/png');
-        } catch (error) {
-            console.error('Error creating PDF thumbnail:', error);
             throw error;
         }
     }
@@ -238,11 +189,6 @@ class FileHandler {
     // Check if merge operation is possible
     canMergeFiles() {
         return this.mergeFiles.length > 0;
-    }
-
-    // Check if split operation is possible
-    canSplitFile() {
-        return this.splitFile !== null;
     }
 
     // Get file count by type
@@ -271,19 +217,6 @@ class FileHandler {
             size: file.size,
             file: file.file
         }));
-    }
-
-    // Export split file data for processing
-    getSplitFileData() {
-        if (!this.splitFile) return null;
-        
-        return {
-            id: this.splitFile.id,
-            name: this.splitFile.name,
-            type: this.splitFile.type,
-            size: this.splitFile.size,
-            file: this.splitFile.file
-        };
     }
 }
 

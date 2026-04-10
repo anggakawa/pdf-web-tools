@@ -29,9 +29,6 @@ class PDFToolsApp {
             // Setup error handling
             this.setupErrorHandling();
 
-            // Setup service worker for offline support (optional)
-            this.setupServiceWorker();
-
             this.isInitialized = true;
             console.log('PDF Tools Application initialized successfully');
 
@@ -46,49 +43,63 @@ class PDFToolsApp {
 
     // Setup keyboard shortcuts
     setupKeyboardShortcuts() {
+        // Map of tool -> primary action button id, used by Ctrl+Enter and Ctrl+O
+        const toolPrimaryButton = {
+            merge: 'merge-btn',
+            organize: 'organize-apply',
+            'pdf-to-jpg': 'pdf-to-jpg-convert',
+            watermark: 'watermark-apply',
+            'page-numbers': 'page-numbers-apply',
+        };
+        const toolFileInput = {
+            merge: 'merge-file-input',
+            organize: 'organize-file-input',
+            'pdf-to-jpg': 'pdf-to-jpg-file-input',
+            watermark: 'watermark-file-input',
+            'page-numbers': 'page-numbers-file-input',
+        };
+
         document.addEventListener('keydown', (e) => {
-            // Only handle shortcuts when not in input fields
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
                 return;
             }
 
-            // Ctrl/Cmd + M: Switch to Merge tool
-            if ((e.ctrlKey || e.metaKey) && e.key === 'm') {
+            // Ctrl/Cmd + H: Return to home
+            if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
                 e.preventDefault();
-                this.uiComponents.switchTool('merge');
+                this.uiComponents.switchTool('home');
+                return;
             }
 
-            // Ctrl/Cmd + S: Switch to Split tool
-            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-                e.preventDefault();
-                this.uiComponents.switchTool('split');
-            }
-
-            // Escape: Close modal
+            // Escape: Close modal or return home
             if (e.key === 'Escape') {
                 const modal = document.getElementById('preview-modal');
                 if (modal.style.display === 'block') {
                     modal.style.display = 'none';
+                } else if (this.uiComponents.currentTool !== 'home') {
+                    this.uiComponents.switchTool('home');
                 }
+                return;
             }
 
-            // Ctrl/Cmd + O: Open file dialog
+            const current = this.uiComponents.currentTool;
+
+            // Ctrl/Cmd + O: Open file dialog for the active tool
             if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
-                e.preventDefault();
-                if (this.uiComponents.currentTool === 'merge') {
-                    document.getElementById('merge-file-input').click();
-                } else {
-                    document.getElementById('split-file-input').click();
+                const inputId = toolFileInput[current];
+                if (inputId) {
+                    e.preventDefault();
+                    document.getElementById(inputId).click();
                 }
+                return;
             }
 
-            // Ctrl/Cmd + Enter: Execute current operation
+            // Ctrl/Cmd + Enter: Trigger the primary action of the active tool
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                e.preventDefault();
-                if (this.uiComponents.currentTool === 'merge') {
-                    document.getElementById('merge-btn').click();
-                } else {
-                    document.getElementById('split-btn').click();
+                const buttonId = toolPrimaryButton[current];
+                if (buttonId) {
+                    e.preventDefault();
+                    document.getElementById(buttonId).click();
                 }
             }
         });
@@ -107,19 +118,6 @@ class PDFToolsApp {
             console.error('JavaScript error:', e.error);
             this.uiComponents.showNotification('error', 'Application Error', 'An error occurred in the application. Please refresh the page.');
         });
-    }
-
-    // Setup service worker for offline support
-    async setupServiceWorker() {
-        if ('serviceWorker' in navigator) {
-            try {
-                // Register service worker if available
-                // const registration = await navigator.serviceWorker.register('/sw.js');
-                // console.log('ServiceWorker registration successful');
-            } catch (error) {
-                console.log('ServiceWorker registration failed:', error);
-            }
-        }
     }
 
     // Show fatal error message
@@ -143,7 +141,7 @@ class PDFToolsApp {
         errorDiv.innerHTML = `
             <div style="text-align: center; max-width: 500px; padding: 2rem;">
                 <h2 style="color: #ef4444; margin-bottom: 1rem;">Application Error</h2>
-                <p style="margin-bottom: 1.5rem;">${message}</p>
+                <p class="fatal-error-message" style="margin-bottom: 1.5rem;"></p>
                 <button onclick="location.reload()" style="
                     background: #ef4444;
                     color: white;
@@ -156,98 +154,59 @@ class PDFToolsApp {
             </div>
         `;
 
+        errorDiv.querySelector('.fatal-error-message').textContent = message;
         document.body.appendChild(errorDiv);
     }
 
-    // Get application status
+    // Get application status (used for debugging via window.PDFToolsApp.getStatus())
     getStatus() {
         return {
             initialized: this.isInitialized,
             currentTool: this.uiComponents?.currentTool || 'unknown',
             mergeFilesCount: this.fileHandler?.mergeFiles?.length || 0,
-            hasSplitFile: this.fileHandler?.splitFile !== null,
-            selectedPagesCount: this.uiComponents?.selectedPages?.size || 0
+            hasOrganizeFile: !!this.uiComponents?.organizeFile,
+            hasPdfToJpgFile: !!this.uiComponents?.pdfToJpgFile,
+            hasWatermarkFile: !!this.uiComponents?.watermarkFile,
+            hasPageNumbersFile: !!this.uiComponents?.pageNumbersFile,
         };
     }
 
-    // Reset application state
+    // Reset application state (used for debugging)
     reset() {
         if (this.fileHandler) {
             this.fileHandler.clearMergeFiles();
-            this.fileHandler.clearSplitFile();
         }
-        
+
         if (this.uiComponents) {
-            this.uiComponents.selectedPages.clear();
+            this.uiComponents.organizeFile = null;
+            this.uiComponents.organizePageOps = [];
+            this.uiComponents.pdfToJpgFile = null;
+            this.uiComponents.watermarkFile = null;
+            this.uiComponents.pageNumbersFile = null;
             this.uiComponents.updateMergeFilesList();
-            
-            // Reset split view
-            const splitContainer = document.getElementById('split-container');
-            if (splitContainer) {
-                splitContainer.style.display = 'none';
-            }
-            
-            // Reset upload areas
-            const uploadAreas = document.querySelectorAll('.upload-area');
-            uploadAreas.forEach(area => {
+
+            document.querySelectorAll('.tool-container').forEach(container => {
+                container.style.display = 'none';
+            });
+            document.querySelectorAll('.upload-area').forEach(area => {
                 area.style.display = 'block';
             });
+
+            this.uiComponents.switchTool('home');
         }
 
         this.uiComponents.showNotification('info', 'Reset', 'Application has been reset to initial state');
     }
 
-    // Export application data (for debugging)
-    exportData() {
-        const data = {
-            status: this.getStatus(),
-            mergeFiles: this.fileHandler?.mergeFiles || [],
-            splitFile: this.fileHandler?.splitFile || null,
-            selectedPages: Array.from(this.uiComponents?.selectedPages || []),
-            timestamp: new Date().toISOString()
-        };
-
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'pdf-tools-debug.json';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        URL.revokeObjectURL(url);
-    }
-
-    // Import application data (for debugging)
-    importData(jsonData) {
-        try {
-            const data = typeof jsonData === 'string' ? JSON.parse(jsonData) : jsonData;
-            
-            // This would require implementing import functionality
-            // For now, just log the data
-            console.log('Import data:', data);
-            
-            this.uiComponents.showNotification('info', 'Import', 'Data import functionality not yet implemented');
-        } catch (error) {
-            console.error('Import error:', error);
-            this.uiComponents.showNotification('error', 'Import Error', 'Failed to import data');
-        }
-    }
 }
-
-// Application initialization
-let app = null;
 
 // Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', async () => {
-    app = new PDFToolsApp();
+    const app = new PDFToolsApp();
     await app.initialize();
+    // Make app available globally for debugging
+    window.PDFToolsApp = app;
 });
-
-// Make app available globally for debugging
-window.PDFToolsApp = app;
 
 // Export for module systems
 if (typeof module !== 'undefined' && module.exports) {

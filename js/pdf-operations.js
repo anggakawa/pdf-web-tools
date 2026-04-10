@@ -48,38 +48,40 @@ class PDFOperations {
     // Convert image using canvas (for unsupported formats)
     async convertImageViaCanvas(imageFile, pdfDoc) {
         return new Promise((resolve, reject) => {
+            const objectUrl = URL.createObjectURL(imageFile);
             const img = new Image();
+
             img.onload = async () => {
                 try {
-                    // Create canvas
                     const canvas = document.createElement('canvas');
                     const ctx = canvas.getContext('2d');
                     canvas.width = img.width;
                     canvas.height = img.height;
-                    
-                    // Draw image on canvas
                     ctx.drawImage(img, 0, 0);
-                    
-                    // Convert to PNG data URL
+
                     const dataUrl = canvas.toDataURL('image/png');
-                    
-                    // Convert data URL to bytes
                     const base64Data = dataUrl.split(',')[1];
                     const binaryData = atob(base64Data);
                     const bytes = new Uint8Array(binaryData.length);
                     for (let i = 0; i < binaryData.length; i++) {
                         bytes[i] = binaryData.charCodeAt(i);
                     }
-                    
-                    // Embed as PNG
+
                     const image = await pdfDoc.embedPng(bytes);
                     resolve(image);
                 } catch (error) {
                     reject(error);
+                } finally {
+                    URL.revokeObjectURL(objectUrl);
                 }
             };
-            img.onerror = () => reject(new Error('Failed to load image'));
-            img.src = URL.createObjectURL(imageFile);
+
+            img.onerror = () => {
+                URL.revokeObjectURL(objectUrl);
+                reject(new Error('Failed to load image'));
+            };
+
+            img.src = objectUrl;
         });
     }
 
@@ -152,79 +154,175 @@ class PDFOperations {
         }
     }
 
-    // Split PDF by selected pages
-    async splitPDF(pdfFile, selectedPages, progressCallback) {
+    // Apply organize operations: reorder, rotate, and delete pages
+    // operations: [{ originalIndex: number, rotation: number (0|90|180|270), deleted: boolean }]
+    async applyPageOps(pdfFile, operations, progressCallback) {
         try {
-            // Load the source PDF
+            const keptOps = operations.filter(op => !op.deleted);
+            if (keptOps.length === 0) {
+                throw new Error('At least one page must remain');
+            }
+
             const sourcePdf = await this.loadPDFDocument(pdfFile);
-            const pages = sourcePdf.getPages();
-            
-            // Create new PDF with selected pages
-            const splitPdf = await PDFLib.PDFDocument.create();
-            
-            // Copy selected pages
-            for (let i = 0; i < selectedPages.length; i++) {
-                const pageNumber = selectedPages[i];
-                
-                // Update progress
-                if (progressCallback) {
-                    progressCallback((i + 1) / selectedPages.length, `Extracting page ${pageNumber}...`);
-                }
-                
-                // Check if page exists
-                if (pageNumber > 0 && pageNumber <= pages.length) {
-                    const pageIndex = pageNumber - 1;
-                    const [copiedPage] = await splitPdf.copyPages(sourcePdf, [pageIndex]);
-                    splitPdf.addPage(copiedPage);
-                } else {
-                    console.warn(`Page ${pageNumber} does not exist in the PDF`);
-                }
-            }
+            const newPdf = await PDFLib.PDFDocument.create();
 
-            // Final progress update
             if (progressCallback) {
-                progressCallback(1, 'Finalizing split PDF...');
+                progressCallback(0.2, 'Copying pages...');
             }
 
-            // Save the split PDF
-            const splitPdfBytes = await splitPdf.save();
-            return splitPdfBytes;
-            
+            const sourceIndices = keptOps.map(op => op.originalIndex);
+            const copiedPages = await newPdf.copyPages(sourcePdf, sourceIndices);
+
+            if (progressCallback) {
+                progressCallback(0.6, 'Applying rotations...');
+            }
+
+            copiedPages.forEach((page, i) => {
+                const rotation = keptOps[i].rotation || 0;
+                if (rotation) {
+                    const currentAngle = page.getRotation().angle || 0;
+                    const combinedAngle = (currentAngle + rotation) % 360;
+                    page.setRotation(PDFLib.degrees(combinedAngle));
+                }
+                newPdf.addPage(page);
+            });
+
+            if (progressCallback) {
+                progressCallback(0.9, 'Finalizing PDF...');
+            }
+
+            return await newPdf.save();
         } catch (error) {
-            console.error('Error splitting PDF:', error);
-            throw new Error(`Failed to split PDF: ${error.message}`);
+            console.error('Error applying page operations:', error);
+            throw new Error(`Failed to apply changes: ${error.message}`);
         }
     }
 
-    // Add blank pages to PDF
-    async addBlankPages(pdfFile, pageCount, pageSize = 'A4') {
+    // Add text watermark to every page
+    // options: { text: string, position: 'diagonal'|'top'|'bottom', opacity: number }
+    async addTextWatermark(pdfFile, options, progressCallback) {
         try {
-            // Load the source PDF
-            const sourcePdf = await this.loadPDFDocument(pdfFile);
-            
-            // Get page dimensions
-            const pageSizes = {
-                'A4': [595.28, 841.89],
-                'A3': [841.89, 1190.55],
-                'A5': [419.53, 595.28],
-                'Letter': [612, 792],
-                'Legal': [612, 1008]
-            };
-            
-            const [width, height] = pageSizes[pageSize] || pageSizes['A4'];
-            
-            // Add blank pages
-            for (let i = 0; i < pageCount; i++) {
-                sourcePdf.addPage([width, height]);
+            if (!options.text || !options.text.trim()) {
+                throw new Error('Watermark text cannot be empty');
             }
 
-            // Save the modified PDF
-            const modifiedPdfBytes = await sourcePdf.save();
-            return modifiedPdfBytes;
-            
+            const pdfDoc = await this.loadPDFDocument(pdfFile);
+            const { rgb, degrees, StandardFonts } = PDFLib;
+            const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+            const color = rgb(0.5, 0.5, 0.5);
+            const text = options.text.trim();
+            const opacity = options.opacity;
+
+            const pages = pdfDoc.getPages();
+            pages.forEach((page, i) => {
+                if (progressCallback && i % 5 === 0) {
+                    progressCallback(i / pages.length, `Watermarking page ${i + 1}...`);
+                }
+
+                const { width, height } = page.getSize();
+
+                if (options.position === 'diagonal') {
+                    const fontSize = Math.min(width, height) * 0.12;
+                    const textWidth = font.widthOfTextAtSize(text, fontSize);
+                    const angleRad = Math.PI / 4;
+                    const x = width / 2 - (textWidth / 2) * Math.cos(angleRad);
+                    const y = height / 2 - (textWidth / 2) * Math.sin(angleRad);
+                    page.drawText(text, {
+                        x, y,
+                        size: fontSize,
+                        font,
+                        color,
+                        opacity,
+                        rotate: degrees(45),
+                    });
+                } else {
+                    const fontSize = 40;
+                    const textWidth = font.widthOfTextAtSize(text, fontSize);
+                    const x = width / 2 - textWidth / 2;
+                    const y = options.position === 'top' ? height - fontSize - 40 : 40;
+                    page.drawText(text, {
+                        x, y,
+                        size: fontSize,
+                        font,
+                        color,
+                        opacity,
+                    });
+                }
+            });
+
+            if (progressCallback) {
+                progressCallback(1, 'Saving PDF...');
+            }
+
+            return await pdfDoc.save();
         } catch (error) {
-            console.error('Error adding blank pages:', error);
-            throw new Error(`Failed to add blank pages: ${error.message}`);
+            console.error('Error adding watermark:', error);
+            throw new Error(`Failed to add watermark: ${error.message}`);
+        }
+    }
+
+    // Add page numbers to every page
+    // options: { position, format, startNumber }
+    async addPageNumbers(pdfFile, options, progressCallback) {
+        try {
+            const pdfDoc = await this.loadPDFDocument(pdfFile);
+            const { rgb, StandardFonts } = PDFLib;
+            const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+            const color = rgb(0, 0, 0);
+            const fontSize = 12;
+            const margin = 30;
+
+            const pages = pdfDoc.getPages();
+            const total = pages.length;
+            const startNumber = Math.max(1, parseInt(options.startNumber, 10) || 1);
+            const [vPos, hPos] = (options.position || 'bottom-center').split('-');
+
+            pages.forEach((page, i) => {
+                if (progressCallback && i % 5 === 0) {
+                    progressCallback(i / total, `Numbering page ${i + 1}...`);
+                }
+
+                const pageNum = startNumber + i;
+                const text = this.formatPageNumber(options.format, pageNum, total);
+
+                const { width, height } = page.getSize();
+                const textWidth = font.widthOfTextAtSize(text, fontSize);
+
+                let x;
+                if (hPos === 'left') {
+                    x = margin;
+                } else if (hPos === 'right') {
+                    x = width - margin - textWidth;
+                } else {
+                    x = width / 2 - textWidth / 2;
+                }
+
+                const y = vPos === 'top' ? height - margin - fontSize : margin;
+
+                page.drawText(text, { x, y, size: fontSize, font, color });
+            });
+
+            if (progressCallback) {
+                progressCallback(1, 'Saving PDF...');
+            }
+
+            return await pdfDoc.save();
+        } catch (error) {
+            console.error('Error adding page numbers:', error);
+            throw new Error(`Failed to add page numbers: ${error.message}`);
+        }
+    }
+
+    formatPageNumber(format, pageNum, total) {
+        switch (format) {
+            case 'slash':
+                return `${pageNum} / ${total}`;
+            case 'page':
+                return `Page ${pageNum}`;
+            case 'of':
+                return `Page ${pageNum} of ${total}`;
+            default:
+                return String(pageNum);
         }
     }
 
@@ -236,99 +334,6 @@ class PDFOperations {
         } catch (error) {
             console.error('Error getting page count:', error);
             throw new Error(`Failed to get page count: ${error.message}`);
-        }
-    }
-
-    // Create PDF page thumbnails
-    async createPageThumbnails(pdfFile, maxThumbnailSize = 200) {
-        try {
-            const pdfDoc = await this.loadPDFDocument(pdfFile);
-            const pages = pdfDoc.getPages();
-            const thumbnails = [];
-
-            for (let i = 0; i < pages.length; i++) {
-                const page = pages[i];
-                const { width, height } = page.getSize();
-                
-                // Calculate thumbnail dimensions
-                const scale = Math.min(maxThumbnailSize / width, maxThumbnailSize / height);
-                const thumbnailWidth = width * scale;
-                const thumbnailHeight = height * scale;
-
-                // Create thumbnail data (simplified - in real implementation you'd use pdf.js)
-                thumbnails.push({
-                    pageNumber: i + 1,
-                    width: thumbnailWidth,
-                    height: thumbnailHeight,
-                    originalWidth: width,
-                    originalHeight: height,
-                    thumbnail: null // Would contain actual thumbnail image
-                });
-            }
-
-            return thumbnails;
-        } catch (error) {
-            console.error('Error creating page thumbnails:', error);
-            throw new Error(`Failed to create page thumbnails: ${error.message}`);
-        }
-    }
-
-    // Optimize PDF size
-    async optimizePDF(pdfBytes, options = {}) {
-        try {
-            const pdfDoc = await PDFLib.PDFDocument.load(pdfBytes);
-            
-            // Apply optimization options
-            const {
-                compressImages = true,
-                compressFonts = true,
-                removeMetadata = false
-            } = options;
-
-            // Remove metadata if requested
-            if (removeMetadata) {
-                pdfDoc.setTitle('');
-                pdfDoc.setAuthor('');
-                pdfDoc.setSubject('');
-                pdfDoc.setKeywords([]);
-                pdfDoc.setProducer('');
-                pdfDoc.setCreator('');
-            }
-
-            // Save with compression
-            const optimizedBytes = await pdfDoc.save({
-                useObjectStreams: true,
-                compress: true
-            });
-
-            return optimizedBytes;
-        } catch (error) {
-            console.error('Error optimizing PDF:', error);
-            throw new Error(`Failed to optimize PDF: ${error.message}`);
-        }
-    }
-
-    // Extract text from PDF (basic implementation)
-    async extractText(pdfFile) {
-        try {
-            const pdfDoc = await this.loadPDFDocument(pdfFile);
-            const pages = pdfDoc.getPages();
-            const textContent = [];
-
-            for (let i = 0; i < pages.length; i++) {
-                const page = pages[i];
-                // Note: PDF-lib doesn't support text extraction directly
-                // This would require additional libraries like pdf.js
-                textContent.push({
-                    pageNumber: i + 1,
-                    text: `Page ${i + 1} text extraction not available with current library`
-                });
-            }
-
-            return textContent;
-        } catch (error) {
-            console.error('Error extracting text:', error);
-            throw new Error(`Failed to extract text: ${error.message}`);
         }
     }
 

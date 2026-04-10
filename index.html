@@ -3,38 +3,86 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PDF Tools - Merge & Split PDFs Online</title>
+    <title>PDF Tools - Local, Private PDF Utilities</title>
     <link rel="stylesheet" href="css/styles.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+          integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0"
+          crossorigin="anonymous"
+          referrerpolicy="no-referrer">
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"
+            integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI"
+            crossorigin="anonymous"
+            referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+            integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"
+            crossorigin="anonymous"
+            referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
+            integrity="sha384-ZRmhTwweANbBo0S/749C80iOoBQggqwkVSvhNS1//8vIvrygv7Gpmjd8QMO1EVfF"
+            crossorigin="anonymous"
+            referrerpolicy="no-referrer"></script>
 </head>
 <body>
     <header class="header">
         <div class="container">
             <div class="header-content">
-                <div class="logo">
+                <button class="logo logo-btn" id="home-btn" type="button">
                     <i class="fas fa-file-pdf"></i>
                     <h1>PDF Tools</h1>
-                </div>
-                <nav class="nav">
-                    <button class="nav-btn active" data-tool="merge">
-                        <i class="fas fa-object-group"></i>
-                        Merge PDF
-                    </button>
-                    <button class="nav-btn" data-tool="split">
-                        <i class="fas fa-cut"></i>
-                        Split PDF
-                    </button>
-                </nav>
+                </button>
+                <nav class="nav" id="tool-crumbs"></nav>
             </div>
         </div>
     </header>
 
     <main class="main">
         <div class="container">
-            <!-- Merge Tool Section -->
-            <section id="merge-tool" class="tool-section active">
+            <section id="home-section" class="tool-section active">
+                <div class="tool-header">
+                    <h2>Everything you need for PDFs</h2>
+                    <p>Merge, organize, convert, watermark, and number your PDFs — entirely in your browser. Nothing is uploaded.</p>
+                </div>
+                <div class="tool-grid">
+                    <button class="tool-card" data-tool="merge" type="button">
+                        <div class="tool-card-icon merge">
+                            <i class="fas fa-object-group"></i>
+                        </div>
+                        <h3>Merge PDF</h3>
+                        <p>Combine PDFs and images into a single document.</p>
+                    </button>
+                    <button class="tool-card" data-tool="organize" type="button">
+                        <div class="tool-card-icon organize">
+                            <i class="fas fa-sort"></i>
+                        </div>
+                        <h3>Organize PDF</h3>
+                        <p>Reorder, rotate, and delete pages in one view.</p>
+                    </button>
+                    <button class="tool-card" data-tool="pdf-to-jpg" type="button">
+                        <div class="tool-card-icon convert">
+                            <i class="fas fa-image"></i>
+                        </div>
+                        <h3>PDF to JPG</h3>
+                        <p>Export every page as a JPG image.</p>
+                    </button>
+                    <button class="tool-card" data-tool="watermark" type="button">
+                        <div class="tool-card-icon watermark">
+                            <i class="fas fa-stamp"></i>
+                        </div>
+                        <h3>Watermark</h3>
+                        <p>Add a text watermark to every page.</p>
+                    </button>
+                    <button class="tool-card" data-tool="page-numbers" type="button">
+                        <div class="tool-card-icon numbers">
+                            <i class="fas fa-list-ol"></i>
+                        </div>
+                        <h3>Page Numbers</h3>
+                        <p>Number every page, your way.</p>
+                    </button>
+                </div>
+            </section>
+
+            <section id="merge-tool" class="tool-section">
                 <div class="tool-header">
                     <h2>Merge PDF Files</h2>
                     <p>Combine multiple PDF files and images into a single PDF document</p>
@@ -45,7 +93,7 @@
                         <i class="fas fa-cloud-upload-alt"></i>
                         <h3>Drop files here or click to browse</h3>
                         <p>Supports PDF, JPG, PNG, GIF, BMP files</p>
-                        <button class="browse-btn">Browse Files</button>
+                        <button class="browse-btn" type="button">Browse Files</button>
                         <input type="file" id="merge-file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.bmp">
                     </div>
                 </div>
@@ -53,11 +101,11 @@
                 <div class="files-container" id="merge-files-container" style="display: none;">
                     <div class="files-header">
                         <h3>Files to Merge</h3>
-                        <button class="clear-all-btn" id="merge-clear-all">Clear All</button>
+                        <button class="clear-all-btn" id="merge-clear-all" type="button">Clear All</button>
                     </div>
                     <div class="files-list" id="merge-files-list"></div>
                     <div class="action-buttons">
-                        <button class="btn btn-primary" id="merge-btn" disabled>
+                        <button class="btn btn-primary" id="merge-btn" type="button" disabled>
                             <i class="fas fa-object-group"></i>
                             Merge Files
                         </button>
@@ -72,55 +120,210 @@
                 </div>
             </section>
 
-            <!-- Split Tool Section -->
-            <section id="split-tool" class="tool-section">
+            <section id="organize-tool" class="tool-section">
                 <div class="tool-header">
-                    <h2>Split PDF Files</h2>
-                    <p>Extract pages from PDF or add new pages to existing documents</p>
+                    <h2>Organize PDF</h2>
+                    <p>Reorder, rotate, and delete pages. Drag pages to rearrange them.</p>
                 </div>
 
-                <div class="upload-area" id="split-upload-area">
+                <div class="upload-area" id="organize-upload-area">
                     <div class="upload-content">
                         <i class="fas fa-cloud-upload-alt"></i>
-                        <h3>Drop PDF file here or click to browse</h3>
+                        <h3>Drop a PDF file here or click to browse</h3>
                         <p>Supports PDF files only</p>
-                        <button class="browse-btn">Browse Files</button>
-                        <input type="file" id="split-file-input" accept=".pdf">
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="organize-file-input" accept=".pdf">
                     </div>
                 </div>
 
-                <div class="split-container" id="split-container" style="display: none;">
-                    <div class="split-header">
-                        <h3>Select Pages to Extract</h3>
-                        <div class="split-controls">
-                            <button class="btn-select-all" id="select-all-pages">Select All</button>
-                            <button class="btn-deselect-all" id="deselect-all-pages">Deselect All</button>
-                            <button class="btn-add-pages" id="add-new-pages">
-                                <i class="fas fa-plus"></i>
-                                Add Pages
+                <div class="tool-container" id="organize-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="organize-filename"></h3>
+                        <div class="tool-container-controls">
+                            <button class="btn-tool-secondary" id="organize-reset" type="button">
+                                <i class="fas fa-undo"></i>
+                                Reset
                             </button>
                         </div>
                     </div>
-                    <div class="pages-preview" id="pages-preview"></div>
+                    <p class="tool-hint">Drag a page to reorder. Click the rotate icon to turn it 90°. Click the trash icon to remove it.</p>
+                    <div class="pages-preview organize-pages" id="organize-pages"></div>
                     <div class="action-buttons">
-                        <button class="btn btn-primary" id="split-btn" disabled>
-                            <i class="fas fa-cut"></i>
-                            Extract Selected Pages
+                        <button class="btn btn-primary" id="organize-apply" type="button" disabled>
+                            <i class="fas fa-check"></i>
+                            Apply Changes
                         </button>
                     </div>
                 </div>
 
-                <div class="progress-container" id="split-progress" style="display: none;">
+                <div class="progress-container" id="organize-progress" style="display: none;">
                     <div class="progress-bar">
                         <div class="progress-fill"></div>
                     </div>
                     <p class="progress-text">Processing pages...</p>
                 </div>
             </section>
+
+            <section id="pdf-to-jpg-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>PDF to JPG</h2>
+                    <p>Convert every page of a PDF into a JPG image.</p>
+                </div>
+
+                <div class="upload-area" id="pdf-to-jpg-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop a PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="pdf-to-jpg-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="tool-container" id="pdf-to-jpg-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="pdf-to-jpg-filename"></h3>
+                    </div>
+                    <p class="tool-hint">A ZIP of all pages will be downloaded. Single-page PDFs download as one JPG.</p>
+                    <div class="pages-preview" id="pdf-to-jpg-pages"></div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="pdf-to-jpg-convert" type="button">
+                            <i class="fas fa-download"></i>
+                            Download as JPG
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="pdf-to-jpg-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Rendering pages...</p>
+                </div>
+            </section>
+
+            <section id="watermark-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>Watermark PDF</h2>
+                    <p>Add a text watermark to every page of your PDF.</p>
+                </div>
+
+                <div class="upload-area" id="watermark-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop a PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="watermark-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="tool-container" id="watermark-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="watermark-filename"></h3>
+                    </div>
+                    <div class="tool-form">
+                        <div class="form-field">
+                            <label for="watermark-text">Watermark text</label>
+                            <input type="text" id="watermark-text" value="CONFIDENTIAL" maxlength="60">
+                        </div>
+                        <div class="form-field">
+                            <label for="watermark-position">Position</label>
+                            <select id="watermark-position">
+                                <option value="diagonal" selected>Center (diagonal)</option>
+                                <option value="top">Top center</option>
+                                <option value="bottom">Bottom center</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="watermark-opacity">Opacity</label>
+                            <select id="watermark-opacity">
+                                <option value="0.15">Light (15%)</option>
+                                <option value="0.3" selected>Medium (30%)</option>
+                                <option value="0.5">Strong (50%)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="watermark-apply" type="button">
+                            <i class="fas fa-stamp"></i>
+                            Apply Watermark
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="watermark-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Applying watermark...</p>
+                </div>
+            </section>
+
+            <section id="page-numbers-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>Add Page Numbers</h2>
+                    <p>Number every page of your PDF.</p>
+                </div>
+
+                <div class="upload-area" id="page-numbers-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop a PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="page-numbers-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="tool-container" id="page-numbers-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="page-numbers-filename"></h3>
+                    </div>
+                    <div class="tool-form">
+                        <div class="form-field">
+                            <label for="page-numbers-position">Position</label>
+                            <select id="page-numbers-position">
+                                <option value="bottom-center" selected>Bottom center</option>
+                                <option value="bottom-right">Bottom right</option>
+                                <option value="bottom-left">Bottom left</option>
+                                <option value="top-center">Top center</option>
+                                <option value="top-right">Top right</option>
+                                <option value="top-left">Top left</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="page-numbers-format">Format</label>
+                            <select id="page-numbers-format">
+                                <option value="number" selected>1, 2, 3…</option>
+                                <option value="slash">1 / 10, 2 / 10…</option>
+                                <option value="page">Page 1, Page 2…</option>
+                                <option value="of">Page 1 of 10…</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="page-numbers-start">Starting number</label>
+                            <input type="number" id="page-numbers-start" value="1" min="1">
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="page-numbers-apply" type="button">
+                            <i class="fas fa-list-ol"></i>
+                            Add Page Numbers
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="page-numbers-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Adding page numbers...</p>
+                </div>
+            </section>
         </div>
     </main>
 
-    <!-- Modal for file preview -->
     <div class="modal" id="preview-modal">
         <div class="modal-content">
             <span class="close">&times;</span>
@@ -137,7 +340,6 @@
         </div>
     </div>
 
-    <!-- Notification container -->
     <div class="notification-container" id="notification-container"></div>
 
     <script src="js/file-handler.js"></script>
