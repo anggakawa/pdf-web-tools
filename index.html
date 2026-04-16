@@ -41,7 +41,7 @@
             <section id="home-section" class="tool-section active">
                 <div class="tool-header">
                     <h2>Everything you need for PDFs</h2>
-                    <p>Merge, organize, convert, watermark, and number your PDFs — entirely in your browser. Nothing is uploaded.</p>
+                    <p>Merge, organize, convert, compress, watermark, and number your PDFs — entirely in your browser. Nothing is uploaded.</p>
                 </div>
                 <div class="tool-grid">
                     <button class="tool-card" data-tool="merge" type="button">
@@ -78,6 +78,13 @@
                         </div>
                         <h3>Page Numbers</h3>
                         <p>Number every page, your way.</p>
+                    </button>
+                    <button class="tool-card" data-tool="compress" type="button">
+                        <div class="tool-card-icon compress">
+                            <i class="fas fa-compress"></i>
+                        </div>
+                        <h3>Compress PDF</h3>
+                        <p>Reduce file size by recompressing pages.</p>
                     </button>
                 </div>
             </section>
@@ -319,6 +326,53 @@
                         <div class="progress-fill"></div>
                     </div>
                     <p class="progress-text">Adding page numbers...</p>
+                </div>
+            </section>
+
+            <section id="compress-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>Compress PDF</h2>
+                    <p>Reduce PDF file size by re-rendering pages as JPEG images.</p>
+                </div>
+
+                <div class="upload-area" id="compress-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop a PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="compress-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="tool-container" id="compress-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="compress-filename"></h3>
+                        <span id="compress-original-size" style="font-family: var(--font-mono); font-size: 0.875rem; color: var(--text-tertiary);"></span>
+                    </div>
+                    <div class="tool-form">
+                        <div class="form-field">
+                            <label for="compress-quality">Compression level</label>
+                            <select id="compress-quality">
+                                <option value="low">Low compression (best quality)</option>
+                                <option value="medium" selected>Medium (balanced)</option>
+                                <option value="high">High compression (smallest file)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="compress-apply" type="button">
+                            <i class="fas fa-compress"></i>
+                            Compress PDF
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="compress-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Compressing...</p>
                 </div>
             </section>
         </div>

@@ -13,6 +13,7 @@ class UIComponents {
         this.pdfToJpgFile = null;
         this.watermarkFile = null;
         this.pageNumbersFile = null;
+        this.compressFile = null;
     }
 
     initialize() {
@@ -22,6 +23,7 @@ class UIComponents {
         this.setupPdfToJpgTool();
         this.setupWatermarkTool();
         this.setupPageNumbersTool();
+        this.setupCompressTool();
         this.setupModal();
     }
 
@@ -899,6 +901,122 @@ class UIComponents {
                 this.pdfOperations.downloadPDFBytes(bytes, filename);
             },
         });
+    }
+
+    // Compress tool
+
+    setupCompressTool() {
+        this.setupSinglePdfUploader('compress', (file) => this.handleCompressFile(file));
+
+        document.getElementById('compress-apply').addEventListener('click', () => {
+            this.handleCompressApply();
+        });
+    }
+
+    handleCompressFile(file) {
+        try {
+            this.compressFile = this.fileHandler.validatePdfFile(file);
+
+            document.getElementById('compress-filename').textContent = file.name;
+            document.getElementById('compress-original-size').textContent =
+                this.fileHandler.formatFileSize(file.size);
+            document.getElementById('compress-container').style.display = 'block';
+            document.getElementById('compress-upload-area').style.display = 'none';
+
+            this.showNotification('success', 'File Loaded', `${file.name} ready for compression`);
+        } catch (error) {
+            this.showNotification('error', 'Error', error.message);
+        }
+    }
+
+    async handleCompressApply() {
+        if (!this.compressFile) {
+            this.showNotification('error', 'No File', 'Please upload a PDF first');
+            return;
+        }
+
+        const qualityPreset = document.getElementById('compress-quality').value;
+        const presets = {
+            low:    { scale: 2.0, jpegQuality: 0.85 },
+            medium: { scale: 1.5, jpegQuality: 0.7 },
+            high:   { scale: 1.0, jpegQuality: 0.5 },
+        };
+        const { scale, jpegQuality } = presets[qualityPreset];
+        const originalSize = this.compressFile.size;
+
+        const config = {
+            buttonId: 'compress-apply',
+            loadingText: 'Compressing...',
+            successTitle: 'Compression Complete',
+            successMessage: '',
+            errorTitle: 'Compression Failed',
+            run: async (onProgress) => {
+                const file = this.compressFile.file;
+
+                await this.pdfRenderer.initialize();
+                const pdfDoc = await this.pdfRenderer.loadPDF(file);
+                const numPages = pdfDoc.numPages;
+
+                // Render each page to JPEG at the chosen quality
+                const pageImages = [];
+                for (let i = 1; i <= numPages; i++) {
+                    onProgress((i - 1) / numPages * 0.8, `Rendering page ${i}/${numPages}...`);
+
+                    // Get original page dimensions so the output PDF has correct print size
+                    const origPage = await pdfDoc.getPage(i);
+                    const origViewport = origPage.getViewport({ scale: 1.0 });
+
+                    const canvas = await this.pdfRenderer.renderPage(file, i, scale);
+                    const blob = await new Promise((resolve) =>
+                        canvas.toBlob(resolve, 'image/jpeg', jpegQuality)
+                    );
+                    pageImages.push({
+                        blob,
+                        pageWidth: origViewport.width,
+                        pageHeight: origViewport.height,
+                    });
+                }
+
+                onProgress(0.85, 'Building compressed PDF...');
+
+                // Assemble a new PDF from the JPEG images
+                const newPdf = await PDFLib.PDFDocument.create();
+                for (const { blob, pageWidth, pageHeight } of pageImages) {
+                    const arrayBuffer = await blob.arrayBuffer();
+                    const jpgImage = await newPdf.embedJpg(new Uint8Array(arrayBuffer));
+                    const page = newPdf.addPage([pageWidth, pageHeight]);
+                    page.drawImage(jpgImage, {
+                        x: 0,
+                        y: 0,
+                        width: pageWidth,
+                        height: pageHeight,
+                    });
+                }
+
+                onProgress(0.95, 'Saving...');
+                const compressedBytes = await newPdf.save();
+
+                // Download the compressed file
+                const baseName = this.compressFile.name.replace(/\.pdf$/i, '');
+                const filename = this.pdfOperations.generateFilename(baseName, 'compressed');
+                this.pdfOperations.downloadPDFBytes(compressedBytes, filename);
+
+                // Build a size comparison message
+                const compressedSize = compressedBytes.length;
+                const fromSize = this.fileHandler.formatFileSize(originalSize);
+                const toSize = this.fileHandler.formatFileSize(compressedSize);
+
+                if (compressedSize < originalSize) {
+                    const reduction = ((1 - compressedSize / originalSize) * 100).toFixed(1);
+                    config.successMessage = `${fromSize} \u2192 ${toSize} (${reduction}% smaller)`;
+                } else {
+                    const increase = ((compressedSize / originalSize - 1) * 100).toFixed(1);
+                    config.successMessage = `${fromSize} \u2192 ${toSize} (increased ${increase}% \u2014 PDF may already be optimized)`;
+                }
+            },
+        };
+
+        await this.runToolOperation('compress', config);
     }
 
     // Modal and notifications

@@ -50,6 +50,7 @@ class PDFToolsApp {
             'pdf-to-jpg': 'pdf-to-jpg-convert',
             watermark: 'watermark-apply',
             'page-numbers': 'page-numbers-apply',
+            compress: 'compress-apply',
         };
         const toolFileInput = {
             merge: 'merge-file-input',
@@ -57,6 +58,7 @@ class PDFToolsApp {
             'pdf-to-jpg': 'pdf-to-jpg-file-input',
             watermark: 'watermark-file-input',
             'page-numbers': 'page-numbers-file-input',
+            compress: 'compress-file-input',
         };
 
         document.addEventListener('keydown', (e) => {
@@ -168,6 +170,7 @@ class PDFToolsApp {
             hasPdfToJpgFile: !!this.uiComponents?.pdfToJpgFile,
             hasWatermarkFile: !!this.uiComponents?.watermarkFile,
             hasPageNumbersFile: !!this.uiComponents?.pageNumbersFile,
+            hasCompressFile: !!this.uiComponents?.compressFile,
         };
     }
 
@@ -183,6 +186,7 @@ class PDFToolsApp {
             this.uiComponents.pdfToJpgFile = null;
             this.uiComponents.watermarkFile = null;
             this.uiComponents.pageNumbersFile = null;
+            this.uiComponents.compressFile = null;
             this.uiComponents.updateMergeFilesList();
 
             document.querySelectorAll('.tool-container').forEach(container => {
