@@ -14,6 +14,7 @@ class UIComponents {
         this.watermarkFile = null;
         this.pageNumbersFile = null;
         this.compressFile = null;
+        this.editFile = null;
     }
 
     initialize() {
@@ -24,6 +25,7 @@ class UIComponents {
         this.setupWatermarkTool();
         this.setupPageNumbersTool();
         this.setupCompressTool();
+        this.setupEditTool();
         this.setupModal();
     }
 
@@ -1017,6 +1019,69 @@ class UIComponents {
         };
 
         await this.runToolOperation('compress', config);
+    }
+
+    // Edit & sign tool
+
+    setupEditTool() {
+        this.pdfEditor = new PDFEditor(this.pdfRenderer);
+        this.setupSinglePdfUploader('edit', (file) => this.handleEditFile(file));
+
+        document.getElementById('edit-apply').addEventListener('click', () => {
+            this.handleEditApply();
+        });
+    }
+
+    async handleEditFile(file) {
+        const container = document.getElementById('edit-container');
+        const uploadArea = document.getElementById('edit-upload-area');
+
+        try {
+            this.editFile = this.fileHandler.validatePdfFile(file);
+
+            // Editor harus sudah tampil agar halaman dirender selebar ruang yang tersedia.
+            document.getElementById('edit-filename').textContent = file.name;
+            container.style.display = 'block';
+            uploadArea.style.display = 'none';
+
+            await this.pdfEditor.load(file);
+            this.showNotification('success', 'File Loaded', `${file.name} ready for editing`);
+        } catch (error) {
+            this.editFile = null;
+            container.style.display = 'none';
+            uploadArea.style.display = 'block';
+            this.showNotification('error', 'Error', error.message);
+        }
+    }
+
+    async handleEditApply() {
+        if (!this.editFile) {
+            this.showNotification('error', 'No File', 'Please upload a PDF first');
+            return;
+        }
+
+        if (!this.pdfEditor.hasElements()) {
+            this.showNotification('info', 'Nothing to Save', 'Add at least one element to a page first');
+            return;
+        }
+
+        await this.runToolOperation('edit', {
+            buttonId: 'edit-apply',
+            loadingText: 'Saving...',
+            successTitle: 'PDF Saved',
+            successMessage: 'Edited PDF downloaded successfully',
+            errorTitle: 'Save Failed',
+            run: async (onProgress) => {
+                const bytes = await this.pdfOperations.addPageElements(
+                    this.editFile.file,
+                    this.pdfEditor.getPageEdits(),
+                    onProgress
+                );
+                const baseName = this.editFile.name.replace(/\.pdf$/i, '');
+                const filename = this.pdfOperations.generateFilename(baseName, 'edited');
+                this.pdfOperations.downloadPDFBytes(bytes, filename);
+            },
+        });
     }
 
     // Modal and notifications

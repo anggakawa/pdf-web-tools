@@ -51,6 +51,7 @@ class PDFToolsApp {
             watermark: 'watermark-apply',
             'page-numbers': 'page-numbers-apply',
             compress: 'compress-apply',
+            edit: 'edit-apply',
         };
         const toolFileInput = {
             merge: 'merge-file-input',
@@ -59,6 +60,7 @@ class PDFToolsApp {
             watermark: 'watermark-file-input',
             'page-numbers': 'page-numbers-file-input',
             compress: 'compress-file-input',
+            edit: 'edit-file-input',
         };
 
         document.addEventListener('keydown', (e) => {
@@ -70,6 +72,11 @@ class PDFToolsApp {
             if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
                 e.preventDefault();
                 this.uiComponents.switchTool('home');
+                return;
+            }
+
+            // Escape in the editor: cancel the active tool or selection before leaving the tool
+            if (e.key === 'Escape' && this.uiComponents.currentTool === 'edit' && this.uiComponents.pdfEditor.cancel()) {
                 return;
             }
 
@@ -85,6 +92,13 @@ class PDFToolsApp {
             }
 
             const current = this.uiComponents.currentTool;
+
+            // Delete/Backspace: remove the selected element in the editor
+            if (current === 'edit' && (e.key === 'Delete' || e.key === 'Backspace')) {
+                e.preventDefault();
+                this.uiComponents.pdfEditor.deleteSelected();
+                return;
+            }
 
             // Ctrl/Cmd + O: Open file dialog for the active tool
             if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
@@ -171,6 +185,7 @@ class PDFToolsApp {
             hasWatermarkFile: !!this.uiComponents?.watermarkFile,
             hasPageNumbersFile: !!this.uiComponents?.pageNumbersFile,
             hasCompressFile: !!this.uiComponents?.compressFile,
+            hasEditFile: !!this.uiComponents?.editFile,
         };
     }
 
@@ -187,6 +202,7 @@ class PDFToolsApp {
             this.uiComponents.watermarkFile = null;
             this.uiComponents.pageNumbersFile = null;
             this.uiComponents.compressFile = null;
+            this.uiComponents.editFile = null;
             this.uiComponents.updateMergeFilesList();
 
             document.querySelectorAll('.tool-container').forEach(container => {

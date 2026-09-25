@@ -27,6 +27,77 @@ test('line element strokes from its start point to its end point', () => {
     ]);
 });
 
+test('signature block lays out title, signing line and name per column', () => {
+    const element = {
+        type: 'signature', x: 10, y: 20, w: 200, h: 100, fontSize: 10, color: '#000000', strokeWidth: 1, border: true,
+        columns: [{ title: 'Dibuat', name: 'Ani' }, { title: 'Disetujui', name: 'Budi\nDirektur' }],
+    };
+    const line = (points, closed = false) => ({ kind: 'stroke', points, closed, cap: 'butt', color: '#000000', width: 1 });
+    const text = (x, y, value) => ({ kind: 'text', x, y, text: value, size: 10, color: '#000000' });
+
+    assertDeepClose(PageElements.primitives(element, measure), [
+        line([[10, 20], [210, 20], [210, 120], [10, 120]], true),
+        line([[110, 20], [110, 120]]),
+        text(45, 35, 'Dibuat'),
+        line([[25, 103], [95, 103]]),
+        text(52.5, 113, 'Ani'),
+        text(137.5, 35, 'Disetujui'),
+        line([[125, 91], [195, 91]]),
+        text(150, 101, 'Budi'),
+        text(140, 113, 'Direktur'),
+    ]);
+});
+
+test('signature block without border has no frame or column separators', () => {
+    const element = {
+        type: 'signature', x: 0, y: 0, w: 100, h: 100, fontSize: 10, color: '#000000', strokeWidth: 1, border: false,
+        columns: [{ title: '', name: '' }, { title: '', name: '' }],
+    };
+    const strokes = PageElements.primitives(element, measure).filter(primitive => primitive.kind === 'stroke');
+    assert.equal(strokes.length, 2);
+});
+
+test('fitColumns keeps each column as wide as before', () => {
+    const element = { x: 100, w: 170, columns: [{}] };
+    assert.deepEqual(PageElements.fitColumns(element, 2, 595), { x: 100, w: 340 });
+});
+
+test('fitColumns shifts the block left to stay on the page', () => {
+    const element = { x: 400, w: 170, columns: [{}] };
+    assert.deepEqual(PageElements.fitColumns(element, 2, 595), { x: 255, w: 340 });
+});
+
+test('fitColumns never grows the block wider than the page', () => {
+    const element = { x: 100, w: 170, columns: [{}] };
+    assert.deepEqual(PageElements.fitColumns(element, 5, 595), { x: 0, w: 595 });
+});
+
+test('clampOffset keeps a moved box inside the page', () => {
+    const box = { x: 20, y: 30, w: 100, h: 50 };
+    assert.deepEqual(PageElements.clampOffset(box, -50, 500, 595, 842), { dx: -20, dy: 500 });
+    assert.deepEqual(PageElements.clampOffset(box, 600, -40, 595, 842), { dx: 475, dy: -30 });
+});
+
+test('bounds of a box element is its own box', () => {
+    const element = { type: 'signature', x: 5, y: 6, w: 70, h: 80 };
+    assert.deepEqual(PageElements.bounds(element, measure), { x: 5, y: 6, w: 70, h: 80 });
+});
+
+test('box element has a single resize handle at its bottom-right corner', () => {
+    const element = { type: 'signature', x: 5, y: 6, w: 70, h: 80 };
+    assert.deepEqual(PageElements.handles(element), [{ name: 'end', x: 75, y: 86 }]);
+});
+
+test('resizing a box from its end handle never shrinks below the minimum size', () => {
+    const box = { x: 10, y: 10, w: 50, h: 40 };
+    assert.deepEqual(PageElements.resize('signature', box, 'end', 20, -35), { x: 10, y: 10, w: 70, h: PageElements.MIN_SIZE });
+});
+
+test('sanitizeText replaces characters the standard PDF font cannot encode', () => {
+    const supported = new Set([...'Tanda tgn'].map(char => char.codePointAt(0)));
+    assert.equal(PageElements.sanitizeText('Tanda\ttangan 😀\n', supported), 'Tanda?tangan ?\n');
+});
+
 test('svgPath closes closed strokes', () => {
     assert.equal(PageElements.svgPath({ points: [[0, 0], [10, 0], [10, 5]], closed: true }), 'M 0 0 L 10 0 L 10 5 Z');
 });

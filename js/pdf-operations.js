@@ -326,6 +326,23 @@ class PDFOperations {
         }
     }
 
+    // Add elements from the edit & sign tool (signature blocks, text, drawings) to the PDF
+    async addPageElements(pdfFile, pageEdits, progressCallback) {
+        try {
+            const pdfDoc = await this.loadPDFDocument(pdfFile);
+            await this.drawPageElements(pdfDoc, pageEdits, progressCallback);
+
+            if (progressCallback) {
+                progressCallback(1, 'Saving PDF...');
+            }
+
+            return await pdfDoc.save();
+        } catch (error) {
+            console.error('Error adding page elements:', error);
+            throw new Error(`Failed to save edits: ${error.message}`);
+        }
+    }
+
     // Draw editor elements onto their pages.
     // pageEdits: [{ pageIndex, view: { transform, height }, elements }]
     // view adalah viewport pdf.js skala 1 dari halaman itu, jadi posisinya sama persis dengan yang tampil di editor.

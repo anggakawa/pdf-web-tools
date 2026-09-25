@@ -86,6 +86,13 @@
                         <h3>Compress PDF</h3>
                         <p>Reduce file size by recompressing pages.</p>
                     </button>
+                    <button class="tool-card" data-tool="edit" type="button">
+                        <div class="tool-card-icon edit">
+                            <i class="fas fa-signature"></i>
+                        </div>
+                        <h3>Edit &amp; Sign</h3>
+                        <p>Add signature blocks, text, and drawings to any page.</p>
+                    </button>
                 </div>
             </section>
 
@@ -375,6 +382,106 @@
                     <p class="progress-text">Compressing...</p>
                 </div>
             </section>
+
+            <section id="edit-tool" class="tool-section">
+                <div class="tool-header">
+                    <h2>Edit &amp; Sign PDF</h2>
+                    <p>Place signature blocks anywhere on your pages, then download the updated PDF.</p>
+                </div>
+
+                <div class="upload-area" id="edit-upload-area">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h3>Drop a PDF file here or click to browse</h3>
+                        <p>Supports PDF files only</p>
+                        <button class="browse-btn" type="button">Browse Files</button>
+                        <input type="file" id="edit-file-input" accept=".pdf">
+                    </div>
+                </div>
+
+                <div class="tool-container" id="edit-container" style="display: none;">
+                    <div class="tool-container-header">
+                        <h3 id="edit-filename"></h3>
+                    </div>
+
+                    <div class="editor-toolbar" role="toolbar" aria-label="Editing tools">
+                        <div class="editor-tool-group">
+                            <button class="editor-tool active" data-edit-tool="select" type="button" title="Select, move, and resize" aria-pressed="true">
+                                <i class="fas fa-mouse-pointer"></i>
+                                <span>Select</span>
+                            </button>
+                            <button class="editor-tool" data-edit-tool="signature" type="button" title="Signature block" aria-pressed="false">
+                                <i class="fas fa-signature"></i>
+                                <span>Signature</span>
+                            </button>
+                        </div>
+                        <div class="editor-tool-group">
+                            <label class="editor-field" title="Color">
+                                <input type="color" id="edit-color" value="#000000">
+                            </label>
+                            <label class="editor-field">
+                                Stroke
+                                <select id="edit-stroke-width">
+                                    <option value="0.5">0.5</option>
+                                    <option value="1" selected>1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                </select>
+                            </label>
+                            <label class="editor-field">
+                                Font
+                                <select id="edit-font-size">
+                                    <option value="8">8</option>
+                                    <option value="10">10</option>
+                                    <option value="12" selected>12</option>
+                                    <option value="14">14</option>
+                                    <option value="18">18</option>
+                                    <option value="24">24</option>
+                                    <option value="32">32</option>
+                                </select>
+                            </label>
+                            <button class="editor-tool danger" id="edit-delete" type="button" title="Delete selected (Del)">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="editor-workspace">
+                        <div class="editor-stage-wrap">
+                            <div class="editor-stage" id="edit-stage">
+                                <canvas></canvas>
+                                <svg class="edit-overlay" id="edit-overlay" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+                            </div>
+                        </div>
+                        <aside class="editor-panel" id="edit-panel"></aside>
+                    </div>
+
+                    <div class="editor-pager">
+                        <button class="btn-tool-secondary" id="edit-prev" type="button" title="Previous page">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <span id="edit-page-info"></span>
+                        <button class="btn-tool-secondary" id="edit-next" type="button" title="Next page">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="edit-apply" type="button">
+                            <i class="fas fa-download"></i>
+                            Save PDF
+                        </button>
+                    </div>
+                </div>
+
+                <div class="progress-container" id="edit-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <p class="progress-text">Saving edits...</p>
+                </div>
+            </section>
         </div>
     </main>
 
@@ -397,8 +504,10 @@
     <div class="notification-container" id="notification-container"></div>
 
     <script src="js/file-handler.js"></script>
+    <script src="js/page-elements.js"></script>
     <script src="js/pdf-operations.js"></script>
     <script src="js/pdf-renderer.js"></script>
+    <script src="js/pdf-editor.js"></script>
     <script src="js/ui-components.js"></script>
     <script src="js/app.js"></script>
 </body>
