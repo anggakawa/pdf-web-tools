@@ -423,10 +423,14 @@ class PDFEditor {
         const { mode, id, distance, before } = this.drag;
         this.drag = null;
 
-        // Klik tanpa seret: pakai ukuran bawaan.
+        // Klik tanpa seret: pakai ukuran bawaan, digeser masuk bila melewati tepi halaman.
         if (mode === 'create' && distance < PDFEditor.CLICK_TOLERANCE_PX * this.pointsPerPixel) {
             const element = this.findElement(id);
+            const view = this.views[this.pageIndex];
             Object.assign(element, PDFEditor.ELEMENT_TYPES[element.type].size);
+            const offset = PageElements.clampOffset(PageElements.bounds(element, this.measure), 0, 0, view.width, view.height);
+            element.x += offset.dx;
+            element.y += offset.dy;
         }
         this.remember(before);
         if (mode !== 'create' && mode !== 'place') return;
