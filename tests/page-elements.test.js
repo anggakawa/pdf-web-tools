@@ -78,6 +78,30 @@ test('clampOffset keeps a moved box inside the page', () => {
     assert.deepEqual(PageElements.clampOffset(box, 600, -40, 595, 842), { dx: 475, dy: -30 });
 });
 
+test('inkFromStrokes normalizes strokes into their bounding box', () => {
+    assertDeepClose(PageElements.inkFromStrokes([[[10, 20], [110, 70]], [[60, 45]]]), {
+        x: 10, y: 20, w: 100, h: 50, strokes: [[[0, 0], [1, 1]], [[0.5, 0.5]]],
+    });
+});
+
+test('inkFromStrokes keeps a perfectly horizontal stroke flat', () => {
+    assertDeepClose(PageElements.inkFromStrokes([[[10, 20], [30, 20]]]), {
+        x: 10, y: 20, w: 20, h: 0, strokes: [[[0, 0], [1, 0]]],
+    });
+});
+
+test('inkPoints returns the strokes in page coordinates', () => {
+    const element = { x: 10, y: 20, w: 200, h: 100, strokes: [[[0, 0], [0.5, 1]]] };
+    assertDeepClose(PageElements.inkPoints(element), [[[10, 20], [110, 120]]]);
+});
+
+test('ink element draws each stroke with round caps', () => {
+    const element = { type: 'ink', x: 10, y: 20, w: 200, h: 100, color: '#123456', strokeWidth: 2, strokes: [[[0, 0], [0.5, 1]]] };
+    assertDeepClose(PageElements.primitives(element, measure), [
+        { kind: 'stroke', points: [[10, 20], [110, 120]], closed: false, cap: 'round', color: '#123456', width: 2 },
+    ]);
+});
+
 test('bounds of a box element is its own box', () => {
     const element = { type: 'signature', x: 5, y: 6, w: 70, h: 80 };
     assert.deepEqual(PageElements.bounds(element, measure), { x: 5, y: 6, w: 70, h: 80 });

@@ -21,6 +21,8 @@ class PageElements {
                 return [PageElements.#stroke([[element.x, element.y], [element.x + element.w, element.y + element.h]], element)];
             case 'signature':
                 return PageElements.#signaturePrimitives(element, measure);
+            case 'ink':
+                return PageElements.inkPoints(element).map(points => PageElements.#stroke(points, element, { cap: 'round' }));
             default:
                 return [];
         }
@@ -30,6 +32,29 @@ class PageElements {
     static fitColumns(element, columnCount, pageWidth) {
         const w = Math.min((element.w / element.columns.length) * columnCount, pageWidth);
         return { x: Math.max(0, Math.min(element.x, pageWidth - w)), w };
+    }
+
+    // Coretan disimpan sebagai kotak pembatas dengan titik 0..1 di dalamnya,
+    // jadi bisa digeser dan diubah ukurannya seperti elemen kotak lain.
+    static inkFromStrokes(strokes) {
+        const points = strokes.flat();
+        const xs = points.map(([x]) => x);
+        const ys = points.map(([, y]) => y);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        const w = Math.max(...xs) - x;
+        const h = Math.max(...ys) - y;
+        return {
+            x,
+            y,
+            w,
+            h,
+            strokes: strokes.map(stroke => stroke.map(([px, py]) => [(px - x) / (w || 1), (py - y) / (h || 1)])),
+        };
+    }
+
+    static inkPoints({ x, y, w, h, strokes }) {
+        return strokes.map(stroke => stroke.map(([nx, ny]) => [x + nx * w, y + ny * h]));
     }
 
     // Geseran (dx, dy) yang dibatasi agar kotak tetap berada di dalam halaman.

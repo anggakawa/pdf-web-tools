@@ -10,7 +10,10 @@ class PDFEditor {
     static TOOL_HINTS = {
         select: 'Click an element to select it. Drag to move it; drag the round handle to resize it.',
         signature: 'Drag on the page to draw a signature block, or click to place one at the default size.',
+        pen: 'Draw on the page with the mouse, pen, or finger. All strokes until you switch tools form one drawing that you can move and resize with Select.',
     };
+
+    static SELECTION_HINT = 'Change the color or stroke from the toolbar, drag the round handle to resize, or press Delete to remove it.';
 
     // Per jenis elemen: gaya toolbar yang berlaku, ukuran bila dibuat dengan sekali klik, dan properti awalnya.
     static ELEMENT_TYPES = {
@@ -18,6 +21,10 @@ class PDFEditor {
             styles: ['color', 'strokeWidth', 'fontSize'],
             size: { w: 170, h: 110 },
             props: () => ({ border: true, columns: [{ title: 'Title', name: 'Name' }] }),
+        },
+        ink: {
+            styles: ['color', 'strokeWidth'],
+            props: () => ({ strokes: [] }),
         },
     };
 
@@ -60,6 +67,7 @@ class PDFEditor {
         this.tool = 'select';
         this.style = { color: '#000000', strokeWidth: 1, fontSize: 12 };
         this.drag = null;
+        this.inkId = null;
         this.pointsPerPixel = 1;
         this.measure = null;
         this.supportedCodePoints = null;
@@ -94,6 +102,7 @@ class PDFEditor {
         if (index < 0 || index >= this.pdfDoc.numPages) return;
         this.pageIndex = index;
         this.selectedId = null;
+        this.inkId = null;
 
         const page = await this.pdfDoc.getPage(index + 1);
         const viewport = page.getViewport({ scale: 1 });
@@ -144,6 +153,7 @@ class PDFEditor {
 
     setTool(tool) {
         this.tool = tool;
+        this.inkId = null;
         this.overlay.dataset.tool = tool;
         this.toolButtons.forEach(button => {
             const active = button.dataset.editTool === tool;
@@ -157,8 +167,10 @@ class PDFEditor {
     }
 
     // Gaya berlaku untuk elemen baru, dan langsung untuk elemen terpilih yang punya properti itu.
+    // Goresan pen setelah gaya berubah menjadi coretan baru, goresan sebelumnya tetap.
     applyStyle(key, value) {
         this.style[key] = value;
+        this.inkId = null;
         const element = this.selectedElement();
         if (element && key in element) {
             element[key] = value;
@@ -265,6 +277,8 @@ class PDFEditor {
             this.select(id);
             if (!id) return;
             this.startDrag('move', this.selectedElement(), point);
+        } else if (this.tool === 'pen') {
+            this.startStroke(point);
         } else {
             this.startDrag('create', this.createElement(this.tool, point), point, 'end');
         }
@@ -278,8 +292,38 @@ class PDFEditor {
         this.drag = { mode, id: element.id, origin, handle, start: { x, y, w, h }, distance: 0 };
     }
 
+    // Semua goresan sampai tool diganti menjadi satu coretan, misalnya satu tanda tangan utuh.
+    startStroke(point) {
+        const element = this.findElement(this.inkId) ?? this.createElement('ink', point);
+        this.inkId = element.id;
+        this.drag = { mode: 'draw', id: element.id, strokes: PageElements.inkPoints(element), points: [[point.x, point.y]] };
+        this.updateInk(element);
+    }
+
+    continueStroke(event) {
+        const points = this.drag.points;
+        for (const coalesced of event.getCoalescedEvents?.() ?? [event]) {
+            const { x, y } = this.toPagePoint(coalesced);
+            const [lastX, lastY] = points[points.length - 1];
+            if (Math.hypot(x - lastX, y - lastY) >= this.pointsPerPixel) {
+                points.push([x, y]);
+            }
+        }
+        this.updateInk(this.findElement(this.drag.id));
+    }
+
+    updateInk(element) {
+        Object.assign(element, PageElements.inkFromStrokes([...this.drag.strokes, this.drag.points]));
+        this.renderOverlay();
+    }
+
     onPointerMove(event) {
         if (!this.drag) return;
+        if (this.drag.mode === 'draw') {
+            this.continueStroke(event);
+            return;
+        }
+
         const point = this.toPagePoint(event);
         const dx = point.x - this.drag.origin.x;
         const dy = point.y - this.drag.origin.y;
@@ -401,7 +445,11 @@ class PDFEditor {
             this.panel.replaceChildren(PDFEditor.#panelHint(PDFEditor.TOOL_HINTS[this.tool]));
             return;
         }
-        this.renderSignaturePanel(element);
+        if (element.type === 'signature') {
+            this.renderSignaturePanel(element);
+            return;
+        }
+        this.panel.replaceChildren(PDFEditor.#panelHint(PDFEditor.SELECTION_HINT));
     }
 
     renderSignaturePanel(element) {
