@@ -1287,6 +1287,8 @@ input[type="file"] {
   height: auto;
 }
 
+/* Halaman adalah bidang edit: sentuhan di atasnya menggeser/menggambar, bukan menggulir.
+   touch-action pada elemen di dalam SVG tidak dihormati browser, jadi harus di SVG-nya. */
 .edit-overlay {
   position: absolute;
   inset: 0;
@@ -1297,10 +1299,8 @@ input[type="file"] {
   touch-action: none;
 }
 
-/* Area kosong halaman tetap bisa di-scroll di layar sentuh saat tool Select aktif */
 .edit-overlay[data-tool="select"] {
   cursor: default;
-  touch-action: auto;
 }
 
 .edit-overlay text {
@@ -1322,7 +1322,6 @@ input[type="file"] {
 .edit-overlay[data-tool="select"] .edit-hit {
   pointer-events: all;
   cursor: move;
-  touch-action: none;
 }
 
 .edit-selection {
@@ -1340,7 +1339,6 @@ input[type="file"] {
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
   cursor: nwse-resize;
-  touch-action: none;
 }
 
 .editor-panel {
