@@ -19,6 +19,8 @@ class PageElements {
                 return PageElements.#textBlock(element.text.split('\n'), element.y, element.fontSize, element.color, () => element.x);
             case 'line':
                 return [PageElements.#stroke([[element.x, element.y], [element.x + element.w, element.y + element.h]], element)];
+            case 'rect':
+                return [PageElements.#stroke(PageElements.#corners(element), element, { closed: true })];
             case 'signature':
                 return PageElements.#signaturePrimitives(element, measure);
             case 'ink':
@@ -66,16 +68,40 @@ class PageElements {
         };
     }
 
-    static bounds({ x, y, w, h }) {
-        return { x, y, w, h };
+    // Kotak yang ditempati elemen, untuk area klik, garis seleksi, dan batas halaman.
+    static bounds(element, measure) {
+        const { x, y, w, h } = element;
+        switch (element.type) {
+            case 'text': {
+                const lines = element.text.split('\n');
+                const widest = Math.max(element.fontSize, ...lines.map(line => measure(line, element.fontSize)));
+                return { x, y, w: widest, h: lines.length * element.fontSize * PageElements.LINE_HEIGHT };
+            }
+            case 'line':
+                return { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h) };
+            default:
+                return { x, y, w, h };
+        }
     }
 
     static handles(element) {
-        return [{ name: 'end', x: element.x + element.w, y: element.y + element.h }];
+        const end = { name: 'end', x: element.x + element.w, y: element.y + element.h };
+        switch (element.type) {
+            case 'text':
+                return [];
+            case 'line':
+                return [{ name: 'start', x: element.x, y: element.y }, end];
+            default:
+                return [end];
+        }
     }
 
-    // Ukuran baru dari kotak saat drag dimulai (box) digeser sejauh dx, dy.
-    static resize(type, box, handle, dx, dy) {
+    // Ukuran baru dari kotak saat drag dimulai (box) bila handle digeser sejauh dx, dy.
+    // snap menjaga garis tetap horizontal atau vertikal.
+    static resize(type, box, handle, dx, dy, snap = false) {
+        if (type === 'line') {
+            return PageElements.#moveLineEnd(box, handle, dx, dy, snap);
+        }
         const { MIN_SIZE } = PageElements;
         return { x: box.x, y: box.y, w: Math.max(MIN_SIZE, box.w + dx), h: Math.max(MIN_SIZE, box.h + dy) };
     }
@@ -111,6 +137,24 @@ class PageElements {
         return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
     }
 
+    // Geser satu ujung garis; dengan snap, ujung itu disejajarkan dengan ujung yang diam.
+    static #moveLineEnd(box, handle, dx, dy, snap) {
+        const start = [box.x, box.y];
+        const end = [box.x + box.w, box.y + box.h];
+        const [moving, fixed] = handle === 'start' ? [start, end] : [end, start];
+        moving[0] += dx;
+        moving[1] += dy;
+        if (snap) {
+            const axis = Math.abs(moving[0] - fixed[0]) >= Math.abs(moving[1] - fixed[1]) ? 1 : 0;
+            moving[axis] = fixed[axis];
+        }
+        return { x: start[0], y: start[1], w: end[0] - start[0], h: end[1] - start[1] };
+    }
+
+    static #corners({ x, y, w, h }) {
+        return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    }
+
     static #stroke(points, element, { closed = false, cap = 'butt' } = {}) {
         return { kind: 'stroke', points, closed, cap, color: element.color, width: element.strokeWidth };
     }
@@ -138,7 +182,7 @@ class PageElements {
 
         const frame = element.border
             ? [
-                PageElements.#stroke([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], element, { closed: true }),
+                PageElements.#stroke(PageElements.#corners(element), element, { closed: true }),
                 ...columns.slice(1).map((_, i) => {
                     const separatorX = x + (i + 1) * columnWidth;
                     return PageElements.#stroke([[separatorX, y], [separatorX, y + h]], element);

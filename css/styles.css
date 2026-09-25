@@ -1460,7 +1460,7 @@ input[type="file"] {
   color: var(--text-tertiary);
 }
 
-.editor-pager .btn-tool-secondary:disabled {
+.btn-tool-secondary:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }

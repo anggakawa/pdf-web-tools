@@ -100,6 +100,13 @@ class PDFToolsApp {
                 return;
             }
 
+            // Ctrl/Cmd + Z: undo the last change in the editor
+            if (current === 'edit' && (e.ctrlKey || e.metaKey) && e.key === 'z') {
+                e.preventDefault();
+                this.uiComponents.pdfEditor.undo();
+                return;
+            }
+
             // Ctrl/Cmd + O: Open file dialog for the active tool
             if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
                 const inputId = toolFileInput[current];

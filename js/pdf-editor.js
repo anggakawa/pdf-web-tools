@@ -1,4 +1,4 @@
-// Editor interaktif untuk menempatkan elemen (kolom tanda tangan, dll.) di atas halaman PDF.
+// Editor interaktif untuk menempatkan elemen (kolom tanda tangan, teks, kotak, garis, coretan) di atas halaman PDF.
 // Koordinat elemen dalam point halaman sebagaimana tampil; lihat PageElements.
 class PDFEditor {
     static SVG_NS = 'http://www.w3.org/2000/svg';
@@ -6,10 +6,14 @@ class PDFEditor {
     static HANDLE_RADIUS_PX = 6;
     static HIT_PADDING_PX = 4;
     static CLICK_TOLERANCE_PX = 4;
+    static HISTORY_LIMIT = 100;
 
     static TOOL_HINTS = {
         select: 'Click an element to select it. Drag to move it; drag the round handle to resize it.',
         signature: 'Drag on the page to draw a signature block, or click to place one at the default size.',
+        text: 'Click on the page to add text, then type it in this panel.',
+        rect: 'Drag on the page to draw a box, or click to place one at the default size.',
+        line: 'Drag on the page to draw a line; hold Shift to keep it straight. Click to place a default line.',
         pen: 'Draw on the page with the mouse, pen, or finger. All strokes until you switch tools form one drawing that you can move and resize with Select.',
     };
 
@@ -21,6 +25,20 @@ class PDFEditor {
             styles: ['color', 'strokeWidth', 'fontSize'],
             size: { w: 170, h: 110 },
             props: () => ({ border: true, columns: [{ title: 'Title', name: 'Name' }] }),
+        },
+        text: {
+            styles: ['color', 'fontSize'],
+            props: () => ({ text: 'Text' }),
+        },
+        rect: {
+            styles: ['color', 'strokeWidth'],
+            size: { w: 160, h: 60 },
+            props: () => ({}),
+        },
+        line: {
+            styles: ['color', 'strokeWidth'],
+            size: { w: 160, h: 0 },
+            props: () => ({}),
         },
         ink: {
             styles: ['color', 'strokeWidth'],
@@ -51,6 +69,7 @@ class PDFEditor {
         this.pageInfo = document.getElementById('edit-page-info');
         this.prevButton = document.getElementById('edit-prev');
         this.nextButton = document.getElementById('edit-next');
+        this.undoButton = document.getElementById('edit-undo');
         this.toolButtons = document.querySelectorAll('[data-edit-tool]');
         this.styleInputs = {
             color: document.getElementById('edit-color'),
@@ -68,6 +87,8 @@ class PDFEditor {
         this.style = { color: '#000000', strokeWidth: 1, fontSize: 12 };
         this.drag = null;
         this.inkId = null;
+        this.history = [];
+        this.pendingEdit = null;
         this.pointsPerPixel = 1;
         this.measure = null;
         this.supportedCodePoints = null;
@@ -86,6 +107,8 @@ class PDFEditor {
         this.pdfDoc = await this.pdfRenderer.loadPDF(file);
         this.views = [];
         this.elements = [];
+        this.history = [];
+        this.undoButton.disabled = true;
         this.setTool('select');
         await this.showPage(0);
     }
@@ -147,6 +170,7 @@ class PDFEditor {
         }
 
         document.getElementById('edit-delete').addEventListener('click', () => this.deleteSelected());
+        this.undoButton.addEventListener('click', () => this.undo());
         this.prevButton.addEventListener('click', () => this.showPage(this.pageIndex - 1));
         this.nextButton.addEventListener('click', () => this.showPage(this.pageIndex + 1));
     }
@@ -173,7 +197,9 @@ class PDFEditor {
         this.inkId = null;
         const element = this.selectedElement();
         if (element && key in element) {
-            element[key] = value;
+            this.change(() => {
+                element[key] = value;
+            });
             this.renderOverlay();
         }
     }
@@ -208,7 +234,9 @@ class PDFEditor {
 
     deleteSelected() {
         if (!this.selectedId) return;
-        this.elements = this.elements.filter(element => element.id !== this.selectedId);
+        this.change(() => {
+            this.elements = this.elements.filter(element => element.id !== this.selectedId);
+        });
         this.select(null);
     }
 
@@ -251,6 +279,48 @@ class PDFEditor {
         return text;
     }
 
+    // Undo
+
+    snapshot() {
+        return JSON.stringify(this.elements);
+    }
+
+    // Catat keadaan sebelum perubahan sebagai satu langkah undo, hanya bila memang ada yang berubah.
+    remember(before) {
+        if (before === this.snapshot()) return;
+        this.history.push(before);
+        if (this.history.length > PDFEditor.HISTORY_LIMIT) {
+            this.history.shift();
+        }
+        this.undoButton.disabled = false;
+    }
+
+    change(mutate) {
+        this.commitPendingEdit();
+        const before = this.snapshot();
+        mutate();
+        this.remember(before);
+    }
+
+    // Suntingan teks di panel dicatat saat input selesai, sebelum perubahan lain, atau saat panel diganti.
+    commitPendingEdit() {
+        if (this.pendingEdit === null) return;
+        this.remember(this.pendingEdit);
+        this.pendingEdit = null;
+    }
+
+    undo() {
+        if (this.drag) return;
+        this.commitPendingEdit();
+        const previous = this.history.pop();
+        if (!previous) return;
+        this.elements = JSON.parse(previous);
+        this.selectedId = null;
+        this.inkId = null;
+        this.undoButton.disabled = this.history.length === 0;
+        this.render();
+    }
+
     // Pointer interaction
 
     setupPointer() {
@@ -267,8 +337,10 @@ class PDFEditor {
 
     onPointerDown(event) {
         if (!event.isPrimary || !this.views[this.pageIndex]) return;
+        this.commitPendingEdit();
         const point = this.toPagePoint(event);
         const handle = event.target.dataset.handle;
+        const before = this.snapshot();
 
         if (handle) {
             this.startDrag('resize', this.selectedElement(), point, handle);
@@ -279,10 +351,14 @@ class PDFEditor {
             this.startDrag('move', this.selectedElement(), point);
         } else if (this.tool === 'pen') {
             this.startStroke(point);
+        } else if (this.tool === 'text') {
+            // Teks bisa langsung diseret ke posisinya sebelum tombol dilepas.
+            this.startDrag('place', this.createElement('text', point), point);
         } else {
             this.startDrag('create', this.createElement(this.tool, point), point, 'end');
         }
 
+        this.drag.before = before;
         this.overlay.setPointerCapture(event.pointerId);
         event.preventDefault();
     }
@@ -329,14 +405,14 @@ class PDFEditor {
         const dy = point.y - this.drag.origin.y;
         const element = this.findElement(this.drag.id);
 
-        if (this.drag.mode === 'move') {
+        if (this.drag.mode === 'move' || this.drag.mode === 'place') {
             const view = this.views[this.pageIndex];
             const box = PageElements.bounds({ ...element, ...this.drag.start }, this.measure);
             const offset = PageElements.clampOffset(box, dx, dy, view.width, view.height);
             element.x = this.drag.start.x + offset.dx;
             element.y = this.drag.start.y + offset.dy;
         } else {
-            Object.assign(element, PageElements.resize(element.type, this.drag.start, this.drag.handle, dx, dy));
+            Object.assign(element, PageElements.resize(element.type, this.drag.start, this.drag.handle, dx, dy, event.shiftKey));
         }
         this.drag.distance = Math.max(this.drag.distance, Math.hypot(dx, dy));
         this.renderOverlay();
@@ -344,17 +420,25 @@ class PDFEditor {
 
     onPointerUp() {
         if (!this.drag) return;
-        const { mode, id, distance } = this.drag;
+        const { mode, id, distance, before } = this.drag;
         this.drag = null;
-        if (mode !== 'create') return;
 
         // Klik tanpa seret: pakai ukuran bawaan.
-        const element = this.findElement(id);
-        if (distance < PDFEditor.CLICK_TOLERANCE_PX * this.pointsPerPixel) {
+        if (mode === 'create' && distance < PDFEditor.CLICK_TOLERANCE_PX * this.pointsPerPixel) {
+            const element = this.findElement(id);
             Object.assign(element, PDFEditor.ELEMENT_TYPES[element.type].size);
         }
+        this.remember(before);
+        if (mode !== 'create' && mode !== 'place') return;
+
         this.setTool('select');
         this.select(id);
+        if (mode === 'place') {
+            // Fokus dipasang setelah pointer dilepas agar tidak diambil kembali oleh klik pada halaman.
+            const input = this.panel.querySelector('[data-field="text"]');
+            input.focus();
+            input.select();
+        }
     }
 
     // Rendering
@@ -440,6 +524,7 @@ class PDFEditor {
     // Properties panel
 
     renderPanel() {
+        this.commitPendingEdit();
         const element = this.selectedElement();
         if (!element) {
             this.panel.replaceChildren(PDFEditor.#panelHint(PDFEditor.TOOL_HINTS[this.tool]));
@@ -449,7 +534,33 @@ class PDFEditor {
             this.renderSignaturePanel(element);
             return;
         }
+        if (element.type === 'text') {
+            this.renderTextPanel(element);
+            return;
+        }
         this.panel.replaceChildren(PDFEditor.#panelHint(PDFEditor.SELECTION_HINT));
+    }
+
+    // Isi textarea dari target[field]; tiap ketikan langsung tampil, dan satu sesi suntingan menjadi satu langkah undo.
+    bindText(textarea, target, field) {
+        textarea.value = target[field];
+        textarea.addEventListener('input', () => {
+            if (this.pendingEdit === null) {
+                this.pendingEdit = this.snapshot();
+            }
+            target[field] = this.cleanText(textarea);
+            this.renderOverlay();
+        });
+        textarea.addEventListener('change', () => this.commitPendingEdit());
+    }
+
+    renderTextPanel(element) {
+        this.panel.innerHTML = `
+            <h4>Text</h4>
+            <label>Content <textarea rows="4" data-field="text"></textarea></label>
+        `;
+        this.bindText(this.panel.querySelector('[data-field="text"]'), element, 'text');
+        this.panel.append(PDFEditor.#panelHint('Set the font size and color from the toolbar.'));
     }
 
     renderSignaturePanel(element) {
@@ -466,7 +577,9 @@ class PDFEditor {
         const border = this.panel.querySelector('[data-field="border"]');
         border.checked = element.border;
         border.addEventListener('change', () => {
-            element.border = border.checked;
+            this.change(() => {
+                element.border = border.checked;
+            });
             this.renderOverlay();
         });
 
@@ -492,12 +605,7 @@ class PDFEditor {
         fieldset.querySelector('legend').textContent = `Column ${index + 1}`;
 
         for (const field of ['title', 'name']) {
-            const textarea = fieldset.querySelector(`[data-field="${field}"]`);
-            textarea.value = column[field];
-            textarea.addEventListener('input', () => {
-                column[field] = this.cleanText(textarea);
-                this.renderOverlay();
-            });
+            this.bindText(fieldset.querySelector(`[data-field="${field}"]`), column, field);
         }
 
         const removeButton = fieldset.querySelector('.editor-remove-column');
@@ -509,8 +617,10 @@ class PDFEditor {
     }
 
     setColumns(element, columns) {
-        Object.assign(element, PageElements.fitColumns(element, columns.length, this.views[element.page].width));
-        element.columns = columns;
+        this.change(() => {
+            Object.assign(element, PageElements.fitColumns(element, columns.length, this.views[element.page].width));
+            element.columns = columns;
+        });
         this.render();
     }
 }

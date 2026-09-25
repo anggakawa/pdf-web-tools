@@ -386,7 +386,7 @@
             <section id="edit-tool" class="tool-section">
                 <div class="tool-header">
                     <h2>Edit &amp; Sign PDF</h2>
-                    <p>Place signature blocks anywhere on your pages, then download the updated PDF.</p>
+                    <p>Add signature blocks, text, boxes, and lines, or draw freehand on any page, then download the updated PDF.</p>
                 </div>
 
                 <div class="upload-area" id="edit-upload-area">
@@ -402,6 +402,12 @@
                 <div class="tool-container" id="edit-container" style="display: none;">
                     <div class="tool-container-header">
                         <h3 id="edit-filename"></h3>
+                        <div class="tool-container-controls">
+                            <button class="btn-tool-secondary" id="edit-undo" type="button" title="Undo (Ctrl+Z)" disabled>
+                                <i class="fas fa-undo"></i>
+                                Undo
+                            </button>
+                        </div>
                     </div>
 
                     <div class="editor-toolbar" role="toolbar" aria-label="Editing tools">
@@ -413,6 +419,18 @@
                             <button class="editor-tool" data-edit-tool="signature" type="button" title="Signature block" aria-pressed="false">
                                 <i class="fas fa-signature"></i>
                                 <span>Signature</span>
+                            </button>
+                            <button class="editor-tool" data-edit-tool="text" type="button" title="Text" aria-pressed="false">
+                                <i class="fas fa-font"></i>
+                                <span>Text</span>
+                            </button>
+                            <button class="editor-tool" data-edit-tool="rect" type="button" title="Box" aria-pressed="false">
+                                <i class="far fa-square"></i>
+                                <span>Box</span>
+                            </button>
+                            <button class="editor-tool" data-edit-tool="line" type="button" title="Line (hold Shift to keep it straight)" aria-pressed="false">
+                                <i class="fas fa-minus"></i>
+                                <span>Line</span>
                             </button>
                             <button class="editor-tool" data-edit-tool="pen" type="button" title="Draw freehand" aria-pressed="false">
                                 <i class="fas fa-pen"></i>

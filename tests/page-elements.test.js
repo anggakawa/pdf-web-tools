@@ -102,6 +102,49 @@ test('ink element draws each stroke with round caps', () => {
     ]);
 });
 
+test('rect element strokes a closed box', () => {
+    const element = { type: 'rect', x: 10, y: 20, w: 30, h: 40, color: '#000000', strokeWidth: 1 };
+    assertDeepClose(PageElements.primitives(element, measure), [
+        { kind: 'stroke', points: [[10, 20], [40, 20], [40, 60], [10, 60]], closed: true, cap: 'butt', color: '#000000', width: 1 },
+    ]);
+});
+
+test('bounds of a text element fits its widest line', () => {
+    const element = { type: 'text', x: 10, y: 20, text: 'Hello\nHi', fontSize: 10 };
+    assertDeepClose(PageElements.bounds(element, measure), { x: 10, y: 20, w: 25, h: 24 });
+});
+
+test('bounds of an empty text element stays selectable', () => {
+    const element = { type: 'text', x: 10, y: 20, text: '', fontSize: 10 };
+    assertDeepClose(PageElements.bounds(element, measure), { x: 10, y: 20, w: 10, h: 12 });
+});
+
+test('bounds of a line drawn up and to the left is normalized', () => {
+    const element = { type: 'line', x: 50, y: 40, w: -30, h: -10 };
+    assert.deepEqual(PageElements.bounds(element, measure), { x: 20, y: 30, w: 30, h: 10 });
+});
+
+test('line element has a handle at each end', () => {
+    const element = { type: 'line', x: 10, y: 20, w: 30, h: -5 };
+    assert.deepEqual(PageElements.handles(element), [{ name: 'start', x: 10, y: 20 }, { name: 'end', x: 40, y: 15 }]);
+});
+
+test('text element has no resize handle', () => {
+    assert.deepEqual(PageElements.handles({ type: 'text', x: 10, y: 20 }), []);
+});
+
+test('resizing a line moves only the dragged end', () => {
+    const box = { x: 10, y: 10, w: 50, h: 0 };
+    assert.deepEqual(PageElements.resize('line', box, 'start', 5, 5), { x: 15, y: 15, w: 45, h: -5 });
+    assert.deepEqual(PageElements.resize('line', box, 'end', -80, 0), { x: 10, y: 10, w: -30, h: 0 });
+});
+
+test('resizing a line with snap keeps it horizontal or vertical', () => {
+    assert.deepEqual(PageElements.resize('line', { x: 10, y: 10, w: 0, h: 0 }, 'end', 100, 7, true), { x: 10, y: 10, w: 100, h: 0 });
+    assert.deepEqual(PageElements.resize('line', { x: 10, y: 10, w: 100, h: 0 }, 'start', -5, 30, true), { x: 5, y: 10, w: 105, h: 0 });
+    assert.deepEqual(PageElements.resize('line', { x: 10, y: 10, w: 0, h: 0 }, 'end', 3, -60, true), { x: 10, y: 10, w: 0, h: -60 });
+});
+
 test('bounds of a box element is its own box', () => {
     const element = { type: 'signature', x: 5, y: 6, w: 70, h: 80 };
     assert.deepEqual(PageElements.bounds(element, measure), { x: 5, y: 6, w: 70, h: 80 });
