@@ -314,9 +314,9 @@ class PDFEditor {
         this.commitPendingEdit();
         const previous = this.history.pop();
         if (!previous) return;
+        // inkId tetap: goresan berikutnya menyambung coretan yang dipulihkan, atau membuat baru bila coretan ikut hilang.
         this.elements = JSON.parse(previous);
         this.selectedId = null;
-        this.inkId = null;
         this.undoButton.disabled = this.history.length === 0;
         this.render();
     }
