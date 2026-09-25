@@ -1039,6 +1039,12 @@ class UIComponents {
         try {
             this.editFile = this.fileHandler.validatePdfFile(file);
 
+            // PDF yang tak bisa diubah (mis. terenkripsi) ditolak sekarang, bukan setelah semua elemen ditempatkan.
+            const { valid, error } = await this.pdfOperations.validatePDF(file);
+            if (!valid) {
+                throw new Error(error);
+            }
+
             // Editor harus sudah tampil agar halaman dirender selebar ruang yang tersedia.
             document.getElementById('edit-filename').textContent = file.name;
             container.style.display = 'block';
