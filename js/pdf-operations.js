@@ -326,6 +326,49 @@ class PDFOperations {
         }
     }
 
+    // Draw editor elements onto their pages.
+    // pageEdits: [{ pageIndex, view: { transform, height }, elements }]
+    // view adalah viewport pdf.js skala 1 dari halaman itu, jadi posisinya sama persis dengan yang tampil di editor.
+    async drawPageElements(pdfDoc, pageEdits, progressCallback) {
+        const { StandardFonts, LineJoinStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, setLineJoin } = PDFLib;
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const measure = (text, size) => font.widthOfTextAtSize(text, size);
+
+        pageEdits.forEach(({ pageIndex, view, elements }, i) => {
+            if (progressCallback) {
+                progressCallback(i / pageEdits.length, `Drawing on page ${pageIndex + 1}...`);
+            }
+
+            const page = pdfDoc.getPage(pageIndex);
+            const matrix = PageElements.displayToUserMatrix(view.transform, view.height);
+            page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix), setLineJoin(LineJoinStyle.Round));
+            elements
+                .flatMap(element => PageElements.primitives(element, measure))
+                .forEach(primitive => this.drawPrimitive(page, primitive, font, view.height));
+            page.pushOperators(popGraphicsState());
+        });
+    }
+
+    // Setelah matriks halaman, ruang gambar adalah tampilan y-ke-atas setinggi height.
+    drawPrimitive(page, primitive, font, height) {
+        const { rgb, LineCapStyle } = PDFLib;
+        const color = rgb(...PageElements.hexToRgb(primitive.color));
+
+        if (primitive.kind === 'text') {
+            page.drawText(primitive.text, { x: primitive.x, y: height - primitive.y, size: primitive.size, font, color });
+            return;
+        }
+
+        // drawSvgPath membalik sumbu y sendiri, jadi titik layar (y ke bawah) dipakai langsung dari kiri atas.
+        page.drawSvgPath(PageElements.svgPath(primitive), {
+            x: 0,
+            y: height,
+            borderColor: color,
+            borderWidth: primitive.width,
+            borderLineCap: primitive.cap === 'round' ? LineCapStyle.Round : LineCapStyle.Butt,
+        });
+    }
+
     // Get PDF page count
     async getPageCount(pdfFile) {
         try {
