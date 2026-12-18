@@ -425,6 +425,31 @@ class PDFOperations {
         return `${nameWithoutExt}_${operation}_${time}.pdf`;
     }
 
+    // Parse a page selection like "1-3, 5" into sorted unique 1-based page numbers.
+    // Empty input means all pages.
+    parsePageRange(input, totalPages) {
+        const text = (input || '').trim();
+        if (!text || /^all$/i.test(text)) {
+            return Array.from({ length: totalPages }, (_, i) => i + 1);
+        }
+
+        const pages = new Set();
+        for (const part of text.split(',')) {
+            const range = part.trim();
+            const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(range);
+            if (!match) {
+                throw new Error(`Invalid page range "${range || part}". Use e.g. 1-3, 5`);
+            }
+            const start = Number(match[1]);
+            const end = match[2] ? Number(match[2]) : start;
+            if (start < 1 || end < start || end > totalPages) {
+                throw new Error(`Page range "${range}" is outside 1-${totalPages}`);
+            }
+            for (let p = start; p <= end; p++) pages.add(p);
+        }
+        return [...pages].sort((a, b) => a - b);
+    }
+
     // Validate PDF file
     async validatePDF(pdfFile) {
         try {

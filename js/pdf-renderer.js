@@ -82,8 +82,8 @@ class PDFRenderer {
         }
     }
 
-    // Render PDF page to canvas
-    async renderPage(file, pageNumber, scale = 1.0, rotation = 0) {
+    // Render PDF page to canvas. Pass cache = false for large export renders.
+    async renderPage(file, pageNumber, scale = 1.0, rotation = 0, cache = true) {
         if (!this.initialized) {
             await this.initialize();
         }
@@ -92,7 +92,7 @@ class PDFRenderer {
             const fileKey = this.getFileKey(file);
             const pageKey = `${fileKey}_${pageNumber}_${scale}_${rotation}`;
 
-            if (this.renderedPages.has(pageKey)) {
+            if (cache && this.renderedPages.has(pageKey)) {
                 return this.renderedPages.get(pageKey);
             }
 
@@ -113,7 +113,9 @@ class PDFRenderer {
 
             await page.render(renderContext).promise;
 
-            this.renderedPages.set(pageKey, canvas);
+            if (cache) {
+                this.renderedPages.set(pageKey, canvas);
+            }
 
             return canvas;
         } catch (error) {

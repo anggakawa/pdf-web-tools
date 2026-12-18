@@ -708,6 +708,21 @@ class UIComponents {
         document.getElementById('pdf-to-jpg-convert').addEventListener('click', () => {
             this.handlePdfToJpgConvert();
         });
+        document.getElementById('pdf-to-jpg-reset').addEventListener('click', () => {
+            this.resetPdfToJpg();
+        });
+    }
+
+    resetPdfToJpg() {
+        if (this.pdfToJpgFile) {
+            this.pdfRenderer.clearCache(this.pdfToJpgFile.file);
+        }
+        this.pdfToJpgFile = null;
+        document.getElementById('pdf-to-jpg-pages').innerHTML = '';
+        document.getElementById('pdf-to-jpg-range').value = '';
+        document.getElementById('pdf-to-jpg-container').style.display = 'none';
+        document.getElementById('pdf-to-jpg-upload-area').style.display = 'block';
+        document.getElementById('pdf-to-jpg-file-input').value = '';
     }
 
     async handlePdfToJpgFile(file) {
@@ -765,27 +780,43 @@ class UIComponents {
             run: async (onProgress) => {
                 const file = this.pdfToJpgFile.file;
                 const baseName = this.pdfToJpgFile.name.replace(/\.pdf$/i, '');
-                const pdfDoc = await this.pdfRenderer.loadPDF(file);
-                const numPages = pdfDoc.numPages;
-                const scale = 2.0;
-                const jpegQuality = 0.92;
+                const qualityPreset = document.getElementById('pdf-to-jpg-quality').value;
+                const rangeText = document.getElementById('pdf-to-jpg-range').value;
+                const { scale, jpegQuality } = qualityPreset === 'high'
+                    ? { scale: 3.0, jpegQuality: 0.92 }
+                    : { scale: 2.0, jpegQuality: 0.92 };
 
-                if (numPages === 1) {
-                    onProgress(0.5, 'Rendering page...');
-                    const canvas = await this.pdfRenderer.renderPage(file, 1, scale);
+                const pdfDoc = await this.pdfRenderer.loadPDF(file);
+                const pages = this.pdfOperations.parsePageRange(rangeText, pdfDoc.numPages);
+                const pad = String(pdfDoc.numPages).length;
+
+                const renderJpeg = async (pageNumber) => {
+                    const canvas = await this.pdfRenderer.renderPage(file, pageNumber, scale, 0, false);
                     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
+                    if (!blob) throw new Error(`Could not encode page ${pageNumber} as JPEG`);
+                    return blob;
+                };
+
+                if (pages.length === 1) {
+                    onProgress(0.5, 'Rendering page...');
+                    const blob = await renderJpeg(pages[0]);
                     onProgress(1, 'Downloading...');
-                    this.downloadBlob(blob, `${baseName}.jpg`);
+                    const filename = pdfDoc.numPages === 1
+                        ? `${baseName}.jpg`
+                        : `${baseName}-page-${String(pages[0]).padStart(pad, '0')}.jpg`;
+                    this.downloadBlob(blob, filename);
                     return;
                 }
 
+                if (typeof JSZip === 'undefined') {
+                    throw new Error('ZIP library failed to load. Check your internet connection and reload.');
+                }
                 const zip = new JSZip();
-                const pad = String(numPages).length;
-                for (let i = 1; i <= numPages; i++) {
-                    onProgress((i - 1) / numPages, `Rendering page ${i}/${numPages}...`);
-                    const canvas = await this.pdfRenderer.renderPage(file, i, scale);
-                    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', jpegQuality));
-                    zip.file(`${baseName}-page-${String(i).padStart(pad, '0')}.jpg`, blob);
+                for (let i = 0; i < pages.length; i++) {
+                    const pageNumber = pages[i];
+                    onProgress(i / pages.length, `Rendering page ${pageNumber} (${i + 1}/${pages.length})...`);
+                    const blob = await renderJpeg(pageNumber);
+                    zip.file(`${baseName}-page-${String(pageNumber).padStart(pad, '0')}.jpg`, blob);
                 }
                 onProgress(0.95, 'Creating ZIP archive...');
                 const zipBlob = await zip.generateAsync({ type: 'blob' });
@@ -968,10 +999,11 @@ class UIComponents {
                     const origPage = await pdfDoc.getPage(i);
                     const origViewport = origPage.getViewport({ scale: 1.0 });
 
-                    const canvas = await this.pdfRenderer.renderPage(file, i, scale);
+                    const canvas = await this.pdfRenderer.renderPage(file, i, scale, 0, false);
                     const blob = await new Promise((resolve) =>
                         canvas.toBlob(resolve, 'image/jpeg', jpegQuality)
                     );
+                    if (!blob) throw new Error(`Could not encode page ${i} as JPEG`);
                     pageImages.push({
                         blob,
                         pageWidth: origViewport.width,
